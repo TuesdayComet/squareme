@@ -1,0 +1,8 @@
+Lawnicons icon artwork and appfilter mappings
+Copyright Lawnchair and Lawnicons contributors
+Licensed under the Apache License, Version 2.0.
+See LICENSE in this directory and https://github.com/LawnchairLauncher/lawnicons.
+
+SVG icons and appfilter.xml are bundled from LawnchairLauncher/lawnicons at commit 921acd1.
+The AndroidSVG renderer source is bundled from BigBadaboom/androidsvg at commit fef8b61;
+its Apache-2.0 license is included as ANDROIDSVG-LICENSE.txt.
