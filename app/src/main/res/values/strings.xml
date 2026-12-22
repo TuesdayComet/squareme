@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Squareme</string>
+    <string name="notification_shade_accessibility_label">Squareme bildirim paneli kısayolu</string>
+    <string name="notification_shade_accessibility_description">Ana ekranda aşağı kaydırınca Android bildirim panelini açar. Pencere içeriğini okumaz veya değiştirmez.</string>
+</resources>
