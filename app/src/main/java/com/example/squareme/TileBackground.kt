@@ -132,7 +132,27 @@ internal val tileBackgroundOptions = listOf(
     TileBackgroundOption("gradient_peach", "Peach", listOf(Color(0xFFFF9966), Color(0xFFFF5E62))),
     TileBackgroundOption("gradient_lemon", "Lemonade", listOf(Color(0xFFFDC830), Color(0xFFF37335))),
     TileBackgroundOption("gradient_royal", "Royal", listOf(Color(0xFF141E30), Color(0xFF3A5F9A))),
-    TileBackgroundOption("gradient_midnight", "Midnight", listOf(Color(0xFF232526), Color(0xFF5B6168)))
+    TileBackgroundOption("gradient_midnight", "Midnight", listOf(Color(0xFF232526), Color(0xFF5B6168))),
+
+    // New multi-stop gradient themes
+    TileBackgroundOption("gradient_sunset_glow", "Sunset Glow", listOf(
+        Color(0xFF32152F), Color(0xFF69213F), Color(0xFF9B3039), Color(0xFFE94B2E)
+    )),
+    TileBackgroundOption("gradient_midnight_aurora", "Midnight Aurora", listOf(
+        Color(0xFF10152F), Color(0xFF34245F), Color(0xFF176B78), Color(0xFF39C6B5)
+    )),
+    TileBackgroundOption("gradient_ocean_depth", "Ocean Depth", listOf(
+        Color(0xFF092B3A), Color(0xFF07566B), Color(0xFF087F9B), Color(0xFF39C5C8)
+    )),
+    TileBackgroundOption("gradient_sakura_dream", "Sakura Dream", listOf(
+        Color(0xFF54243F), Color(0xFF9B456D), Color(0xFFD77FA7), Color(0xFFB7A0D9)
+    )),
+    TileBackgroundOption("gradient_emerald_luxe", "Emerald Luxe", listOf(
+        Color(0xFF102D27), Color(0xFF17634B), Color(0xFF27966A), Color(0xFFC49A45)
+    )),
+    TileBackgroundOption("gradient_cosmic_violet", "Cosmic Violet", listOf(
+        Color(0xFF21123F), Color(0xFF542477), Color(0xFFAD347F), Color(0xFF3866C8)
+    ))
 )
 
 internal fun initialTileBackground(prefs: android.content.SharedPreferences): TileBackgroundOption {
