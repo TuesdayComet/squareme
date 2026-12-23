@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +73,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,28 +88,55 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+
+/** Drawer controls use a subtle tint of the active tile palette instead of fixed gray surfaces. */
+private fun drawerSurfaceColor(accent: Color, base: Color = Color(0xFF17141A), amount: Float = 0.22f): Color {
+    val t = amount.coerceIn(0f, 1f)
+    return Color(
+        red = base.red + (accent.red - base.red) * t,
+        green = base.green + (accent.green - base.green) * t,
+        blue = base.blue + (accent.blue - base.blue) * t,
+        alpha = 1f
+    )
+}
+
 @Composable
 internal fun AppDrawerScreen(
     apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, showSettings: Boolean,
-    weatherLocation: String, weatherTemperature: String, weatherBackgroundMode: String, musicBackgroundMode: String,
+    weatherLocation: String, weatherTemperature: String, weatherBackgroundMode: String,
+    clockWidgetEnabled: Boolean, musicWidgetEnabled: Boolean,
     onWeatherLocationSelected: (WeatherPlace) -> Unit,
-    onWeatherBackgroundChanged: (String) -> Unit, onMusicBackgroundChanged: (String) -> Unit,
+    onWeatherBackgroundChanged: (String) -> Unit,
+    onClockWidgetChanged: (Boolean) -> Unit, onMusicWidgetChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit, onBackFromSettings: () -> Unit,
     onTileBackgroundChanged: (TileBackgroundOption) -> Unit,
     onLaunch: (LaunchableApp) -> Unit, onAdd: (LaunchableApp) -> Unit
 ) {
     val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
+    val themeAccent = tileBackground.colors.first()
+    val drawerSurface = remember(themeAccent) { drawerSurfaceColor(themeAccent, amount = 0.24f) }
+    val drawerSurfaceRaised = remember(themeAccent) { drawerSurfaceColor(themeAccent, base = Color(0xFF211B24), amount = 0.30f) }
+    val drawerBorder = themeAccent.copy(alpha = 0.55f)
+    val customizationVersion by AppCustomizationSignal.version.collectAsState()
+    val hiddenApps = remember(prefs, customizationVersion) { readHiddenApps(prefs) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     var selectedPackage by remember { mutableStateOf<String?>(null) }
-    val filtered = remember(apps, query) { apps.filter { it.label.contains(query, ignoreCase = true) } }
+    var renameTarget by remember { mutableStateOf<LaunchableApp?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    val visibleApps = remember(apps, hiddenApps) { apps.filter { it.packageName !in hiddenApps } }
+    val filtered = remember(visibleApps, query) {
+        val needle = query.trim().lowercase(englishLocale)
+        if (needle.isEmpty()) visibleApps else visibleApps.filter { it.label.lowercase(englishLocale).contains(needle) }
+    }
     val alphabet = remember { listOf("#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z") }
     val rows = remember(filtered) {
-        val grouped = filtered.groupBy { app -> app.label.firstOrNull()?.uppercase(Locale.ENGLISH)?.take(1)?.takeIf { it in alphabet } ?: "#" }
+        val grouped = filtered.groupBy { app -> app.label.firstOrNull()?.uppercase(englishLocale)?.take(1)?.takeIf { it in alphabet } ?: "#" }
         buildList<DrawerListRow> {
             alphabet.forEach { letter ->
-                val entries = grouped[letter].orEmpty().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+                val entries = grouped[letter].orEmpty().sortedWith(compareBy(englishStringComparator) { it.label })
                 if (entries.isNotEmpty()) {
                     add(DrawerListRow.Header(letter))
                     entries.forEach { add(DrawerListRow.Entry(it)) }
@@ -119,39 +149,41 @@ internal fun AppDrawerScreen(
     val headerIndices = remember(rows) { rows.mapIndexedNotNull { index, row -> (row as? DrawerListRow.Header)?.letter?.let { it to index } }.toMap() }
     if (showSettings) {
         MetroSettingsScreen(
+            apps = apps,
             onBack = onBackFromSettings,
             onBackgroundSelected = onTileBackgroundChanged,
             weatherLocation = weatherLocation,
             weatherTemperature = weatherTemperature,
             weatherBackgroundMode = weatherBackgroundMode,
-            musicBackgroundMode = musicBackgroundMode,
+            clockWidgetEnabled = clockWidgetEnabled,
+            musicWidgetEnabled = musicWidgetEnabled,
             onWeatherLocationSelected = onWeatherLocationSelected,
             onWeatherBackgroundChanged = onWeatherBackgroundChanged,
-            onMusicBackgroundChanged = onMusicBackgroundChanged
+            onClockWidgetChanged = onClockWidgetChanged,
+            onMusicWidgetChanged = onMusicWidgetChanged
         )
     } else Column(Modifier.fillMaxSize().modernOverlay().padding(start = 20.dp, end = 16.dp, top = 28.dp)) {
-        Text("apps", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Light)
+        Text("Apps", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(0.dp)).background(Color(0xFF252525))
+            Box(Modifier.weight(1f).height(48.dp)
                 .clickable { searchFocusRequester.requestFocus(); keyboardController?.show() }
-                .padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                .padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text("⌕  Search apps...", color = Color.LightGray, fontSize = 17.sp)
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
                     textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
+                    cursorBrush = SolidColor(Color.White),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
                 )
             }
-            val themeAccent = tileBackground.colors.first()
-            val accentLuminance = 0.2126f * themeAccent.red + 0.7152f * themeAccent.green + 0.0722f * themeAccent.blue
-            Box(Modifier.size(48.dp).background(Color(0xFF252525)).clickable(onClick = onOpenSettings), contentAlignment = Alignment.Center) {
-                Text("⚙", color = if (accentLuminance < 0.20f) Color.White else themeAccent, fontSize = 23.sp)
+            Box(Modifier.size(48.dp).background(tileBackground.brush).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(0.dp)).clickable(onClick = onOpenSettings), contentAlignment = Alignment.Center) {
+                Text("⚙", color = Color.White, fontSize = 23.sp)
             }
         }
-        Text("Tap an app for actions", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
+        Text("Tap an app to open it", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.weight(1f)) {
@@ -176,7 +208,7 @@ internal fun AppDrawerScreen(
                                 Row(Modifier.fillMaxWidth().height(58.dp).pointerInput(app.packageName) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
-                                        val completed = withTimeoutOrNull(1_500L) {
+                                        val completed = withTimeoutOrNull(500L) {
                                             while (true) {
                                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
                                                 if (!change.pressed) return@withTimeoutOrNull true
@@ -191,7 +223,7 @@ internal fun AppDrawerScreen(
                                         }
                                     }
                                 }.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    val bitmap = remember(app.packageName) { app.icon.toBitmap(48, 48).asImageBitmap() }
+                                    val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(48, 48).asImageBitmap() }
                                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(tileBackground.brush), contentAlignment = Alignment.Center) {
                                         androidx.compose.foundation.Image(bitmap, contentDescription = app.label, modifier = Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                                     }
@@ -200,12 +232,22 @@ internal fun AppDrawerScreen(
                                 }
                                 DropdownMenu(expanded = selectedPackage == app.packageName, onDismissRequest = { selectedPackage = null }) {
                                     DropdownMenuItem(text = { Text("＋  Add (1×1)") }, onClick = { onAdd(app); selectedPackage = null })
+                                    DropdownMenuItem(text = { Text("✎  Rename") }, onClick = {
+                                        renameTarget = app
+                                        renameDraft = app.label
+                                        selectedPackage = null
+                                    })
+                                    DropdownMenuItem(text = { Text("◌  Hide app") }, onClick = {
+                                        setAppHidden(prefs, app.packageName, true)
+                                        Toast.makeText(context, "${app.label} has been hidden", Toast.LENGTH_SHORT).show()
+                                        selectedPackage = null
+                                    })
                                     DropdownMenuItem(text = { Text("ⓘ  App info") }, onClick = {
-                                        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")))
+                                        context.launchSafely(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")), "Unable to open app info")
                                         selectedPackage = null
                                     })
                                     DropdownMenuItem(text = { Text("⊖  Uninstall app") }, onClick = {
-                                        context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
+                                        context.launchSafely(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")), "Unable to open the uninstall screen")
                                         selectedPackage = null
                                     })
                                 }
@@ -262,6 +304,79 @@ internal fun AppDrawerScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    renameTarget?.let { target ->
+        Dialog(
+            onDismissRequest = { renameTarget = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.90f)
+                    .background(drawerSurfaceRaised, RectangleShape)
+                    .border(1.dp, drawerBorder.copy(alpha = 0.55f), RectangleShape)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Rename", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                Text("Original name: ${target.originalLabel}", color = Color.LightGray, fontSize = 12.sp)
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp)
+                        .background(drawerSurface, RectangleShape)
+                        .border(1.dp, drawerBorder.copy(alpha = 0.32f), RectangleShape)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (renameDraft.isEmpty()) Text(target.originalLabel, color = Color.Gray, fontSize = 16.sp)
+                    BasicTextField(
+                        value = renameDraft,
+                        onValueChange = { renameDraft = it },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (target.label != target.originalLabel) {
+                        Box(
+                            Modifier.background(drawerSurface, RectangleShape)
+                                .border(1.dp, drawerBorder.copy(alpha = 0.32f), RectangleShape)
+                                .clickable {
+                                    saveCustomLabel(prefs, target.packageName, "")
+                                    renameTarget = null
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text("Reset", color = Color.LightGray, fontSize = 14.sp, fontWeight = FontWeight.Light)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Box(
+                        Modifier.background(drawerSurface, RectangleShape)
+                            .border(1.dp, drawerBorder.copy(alpha = 0.32f), RectangleShape)
+                            .clickable { renameTarget = null }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Light)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.background(tileBackground.brush)
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), RectangleShape)
+                            .clickable {
+                                val next = renameDraft.trim()
+                                saveCustomLabel(prefs, target.packageName, if (next == target.originalLabel) "" else next)
+                                renameTarget = null
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text("Save", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

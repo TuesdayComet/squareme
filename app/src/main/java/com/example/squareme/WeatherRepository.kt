@@ -29,7 +29,7 @@ internal object WeatherRepository {
 
         val encoded = URLEncoder.encode(value, "UTF-8")
         val url =
-            "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=8&language=en&format=json"
+            "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=8&language=tr&format=json"
         val results = getJson(url).optJSONArray("results") ?: return emptyList()
 
         return buildList {
@@ -42,7 +42,7 @@ internal object WeatherRepository {
                     WeatherPlace(
                         name = item.optString("name"),
                         admin1 = item.optString("admin1"),
-                        country = item.optString("country", "United States"),
+                        country = item.optString("country", "United Kingdom"),
                         latitude = latitude,
                         longitude = longitude
                     )

@@ -1,9 +1,9 @@
 package com.example.squareme
 
-/** Attribution text displayed on Settings > Licenses. */
-internal const val LICENSES_NOTICE = """Squareme is an independent application. The brands and logos shown in app icons belong to their respective owners; no endorsement or affiliation is implied.
+/** Attribution notice shown on the Settings > Licenses screen. */
+internal const val LICENSES_NOTICE = """Squareme is an independent application. Brand names and logos shown in app icons belong to their respective owners; no endorsement or affiliation is implied.
 
-This application uses the following open-source components. They are licensed under the Apache License 2.0; the license text is provided below.
+This app uses the following open-source components. Each is licensed under the Apache License 2.0. The full license text is included below.
 
 • Lawnicons
   Lawnchair team and contributors
@@ -17,7 +17,7 @@ This application uses the following open-source components. They are licensed un
   Copyright The Android Open Source Project
   developer.android.com/jetpack"""
 
-/** Official text of the Apache License, Version 2.0. */
+/** Apache License, Version 2.0 (official text). */
 internal const val APACHE_2_0_TEXT = """                                 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

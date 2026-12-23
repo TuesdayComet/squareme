@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Return to the launcher home screen when the Home button is pressed.
+        // Return to the home screen when the Home button is pressed.
         if (intent.hasCategory(Intent.CATEGORY_HOME)) HomeSignal.request()
     }
 

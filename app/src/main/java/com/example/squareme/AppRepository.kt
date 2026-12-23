@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import java.text.Collator
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import com.caverock.androidsvg.SVG
 import org.xmlpull.v1.XmlPullParser
@@ -16,7 +18,21 @@ import org.xmlpull.v1.XmlPullParserFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class LaunchableApp(val label: String, val packageName: String, val icon: Drawable)
+internal val englishLocale: Locale = Locale.ENGLISH
+private val englishCollator: Collator = Collator.getInstance(englishLocale).apply {
+    strength = Collator.PRIMARY
+}
+internal val englishStringComparator: Comparator<String> = Comparator { a, b ->
+    synchronized(englishCollator) { englishCollator.compare(a, b) }
+}
+private val svgBlackHexRegex = Regex("#000(?![0-9a-fA-F])", RegexOption.IGNORE_CASE)
+
+data class LaunchableApp(
+    val label: String,
+    val packageName: String,
+    val icon: Drawable,
+    val originalLabel: String = label
+)
 
 object AppListRefreshSignal {
     private val mutableVersion = MutableStateFlow(0)
@@ -30,30 +46,33 @@ object HomeSignal {
     fun request() { mutableVersion.value += 1 }
 }
 
-object TileConfigSignal {
+/** Refreshes home tile state without changing the currently visible launcher page. */
+object HomeTileRefreshSignal {
     private val mutableVersion = MutableStateFlow(0)
     val version: StateFlow<Int> = mutableVersion
-    fun request() { mutableVersion.value += 1 }
+    fun requestRefresh() { mutableVersion.value += 1 }
 }
 
 class AppRepository(private val context: Context) {
     private val packageManager: PackageManager = context.packageManager
     private val lawniconCache = ConcurrentHashMap<String, Drawable>()
-    // appfilter.xml is large, so parse it only on first use rather than on every refresh.
+    // appfilter.xml is large, so it is parsed only on first use rather than on every refresh.
     private val lawniconIndex: Map<String, String> by lazy { runCatching { loadLawniconMap() }.getOrDefault(emptyMap()) }
 
     fun loadApps(): List<LaunchableApp> {
-        val useLawnicons = context.getSharedPreferences("launcher", Context.MODE_PRIVATE).getBoolean("use_lawnicons", true)
+        val prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        val useLawnicons = prefs.getBoolean("use_lawnicons", true)
         val lawniconMap = if (useLawnicons) lawniconIndex else emptyMap()
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(intent, 0)
             .distinctBy { it.activityInfo.packageName }
             .mapNotNull { resolve ->
-                val name = resolve.loadLabel(packageManager)?.toString()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val originalName = resolve.loadLabel(packageManager)?.toString()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                 val packageName = resolve.activityInfo.packageName
+                val displayName = readCustomLabel(prefs, packageName) ?: originalName
                 val componentKey = "$packageName/${resolve.activityInfo.name}"
-                // Load our icon directly from the alpha-channel PNG; adaptive drawables
-                // may flatten transparent backgrounds to black or another color on some devices.
+                // Load our own icon directly from the alpha-channel PNG; an adaptive drawable
+                // can flatten transparent backgrounds to black or another color on some devices.
                 val ownIcon = if (packageName == context.packageName) {
                     BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_art)
                         ?.let { BitmapDrawable(context.resources, it) }
@@ -61,10 +80,9 @@ class AppRepository(private val context: Context) {
                 val icon = ownIcon
                     ?: (lawniconMap[componentKey] ?: lawniconMap[packageName])?.let(::loadLawnicon)
                     ?: resolve.loadIcon(packageManager)
-                LaunchableApp(name, packageName, icon)
+                LaunchableApp(displayName, packageName, icon, originalName)
             }
-            .distinctBy { it.packageName }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+            .sortedWith(compareBy(englishStringComparator) { it.label })
     }
 
     private fun loadLawniconMap(): Map<String, String> {
@@ -94,9 +112,9 @@ class AppRepository(private val context: Context) {
         lawniconCache[name]?.let { return it }
         val icon = runCatching {
             val svgText = context.assets.open("lawnicons/svgs/$name.svg").bufferedReader().use { it.readText() }
-                .replace("#000", "#fff", ignoreCase = true)
+                .replace(svgBlackHexRegex, "#fff")
             val svg = SVG.getFromString(svgText)
-            // If viewBox is missing, derive it from the document dimensions so the icon can be scaled and centered without cropping.
+            // If viewBox is missing, derive it from the document dimensions so the icon is not cropped and can be scaled and centered.
             val docW = svg.documentWidth.takeIf { it > 0f } ?: 192f
             val docH = svg.documentHeight.takeIf { it > 0f } ?: 192f
             if (svg.documentViewBox == null) svg.setDocumentViewBox(0f, 0f, docW, docH)

@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,95 +93,60 @@ internal fun HomeScreen(
     weatherTemperature: String,
     weatherIcon: String,
     weatherTransparentBackground: Boolean,
-    musicTransparentBackground: Boolean,
-    homeVersion: Int,
+    clockWidgetEnabled: Boolean,
+    musicWidgetEnabled: Boolean,
+    onClockWidgetChanged: (Boolean) -> Unit,
+    onMusicWidgetChanged: (Boolean) -> Unit,
     onTileDrag: (Boolean) -> Unit,
     onGridRowsChanged: (Int) -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = context.getSharedPreferences("launcher", 0)
-    var defaultsApplied by remember { mutableIntStateOf(0) }
-    var availableRows by remember { mutableIntStateOf(8) }
+    val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     val appTiles = prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank).map { "app:$it" }
     val folderTiles = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank).map { "folder:$it" }
-    if (prefs.getInt("folder_tile_version", 0) < 1) {
-        val upgrade = prefs.edit().putInt("folder_tile_version", 1)
-        folderTiles.forEach { folder -> if (prefs.getString("size_$folder", null) == "2x2") upgrade.putString("size_$folder", "4x4") }
-        upgrade.apply()
+    LaunchedEffect(Unit) {
+        if (prefs.getInt("folder_tile_version", 0) < 1) {
+            val upgrade = prefs.edit().putInt("folder_tile_version", 1)
+            folderTiles.forEach { folder -> if (prefs.getString("size_$folder", null) == "2x2") upgrade.putString("size_$folder", "4x4") }
+            upgrade.apply()
+        }
     }
-    val clockWidgetEnabled = prefs.getBoolean("clock_widget_enabled", true)
-    val tileIds = (if (clockWidgetEnabled) listOf("weather") else emptyList()) + (if (prefs.getBoolean("music_tile_enabled", true)) listOf("music") else emptyList()) + appTiles + folderTiles
-    val initialOrder = remember(homeVersion, tileIds, defaultsApplied) { val saved = prefs.getString("tile_order", null)?.split(",")?.filter { it in tileIds }.orEmpty(); (saved + tileIds.filterNot { it in saved }).distinct() }
-    var tileOrder by remember(homeVersion, tileIds, defaultsApplied) { mutableStateOf(initialOrder) }
-    var tileSizes by remember(homeVersion, tileIds, defaultsApplied) {
-        mutableStateOf(tileIds.associateWith { id -> when (id) { "weather" -> prefs.getString("size_$id", "6x3")!!; "music" -> "4x2"; else -> prefs.getString("size_$id", if (id.startsWith("folder:")) "1x1" else "1x1")!! } })
+    // The clock and music widgets can be enabled or disabled in Settings.
+    val fixedIds = listOfNotNull("weather".takeIf { clockWidgetEnabled }, "music".takeIf { musicWidgetEnabled })
+    val tileIds = fixedIds + appTiles + folderTiles
+    val initialOrder = remember { val saved = prefs.getString("tile_order", null)?.split(",")?.filter { it in tileIds }.orEmpty(); (saved + tileIds.filterNot { it in saved }).distinct() }
+    var tileOrder by remember { mutableStateOf(initialOrder) }
+    var tileSizes by remember {
+        mutableStateOf(tileIds.associateWith { id -> prefs.getString("size_$id", when { id == "weather" -> "6x3"; id == "music" -> "4x2"; id.startsWith("folder:") -> "1x1"; else -> "1x1" })!! })
     }
-    var tilePositions by remember(homeVersion, tileIds, defaultsApplied) {
+    var tilePositions by remember {
         mutableStateOf(initialTilePositions(tileIds, tileSizes, prefs))
     }
-    // Apply the starter layout once, after the installed launcher apps have loaded.
-    LaunchedEffect(apps, availableRows) {
-        if (apps.isEmpty() || availableRows < 1 || prefs.getBoolean("starter_layout_applied", false)) return@LaunchedEffect
-        fun findApp(packageCandidates: List<String>, labelCandidates: List<String>): LaunchableApp? {
-            return packageCandidates.firstNotNullOfOrNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-                ?: apps.firstOrNull { app ->
-                    val label = app.label.lowercase(Locale.ROOT)
-                    labelCandidates.any { label == it || label.contains(it) }
-                }
+    // When a tile is added to the home screen from the app drawer, transfer its saved state
+    // to Compose state without restarting the launcher.
+    val homeRefreshVersion by HomeTileRefreshSignal.version.collectAsState()
+    LaunchedEffect(homeRefreshVersion, clockWidgetEnabled, musicWidgetEnabled) {
+        val refreshedApps = prefs.getString("pinned_apps", "").orEmpty()
+            .split(",").filter(String::isNotBlank).map { "app:$it" }
+        val refreshedFolders = prefs.getString("folders", "").orEmpty()
+            .split(",").filter(String::isNotBlank).map { "folder:$it" }
+        val refreshedIds = fixedIds + refreshedApps + refreshedFolders
+        val refreshedOrder = prefs.getString("tile_order", null)?.split(",")
+            ?.filter { it in refreshedIds }.orEmpty()
+        val completeOrder = (refreshedOrder + refreshedIds.filterNot { it in refreshedOrder }).distinct()
+        val refreshedSizes = refreshedIds.associateWith { id ->
+            prefs.getString("size_$id", when {
+                id == "weather" -> "6x3"
+                id == "music" -> "4x2"
+                id.startsWith("folder:") -> "1x1"
+                else -> "1x1"
+            })!!
         }
-        val starterApps = listOfNotNull(
-            findApp(listOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer"), listOf("phone", "telefon", "dialer", "arama")),
-            findApp(listOf("com.google.android.apps.messaging", "com.android.messaging", "com.android.mms"), listOf("messages", "messaging", "mesajlar")),
-            findApp(listOf("com.android.settings"), listOf("settings", "ayarlar")),
-            findApp(listOf("com.android.vending"), listOf("play store", "google play")),
-            findApp(listOf("com.android.chrome"), listOf("chrome")),
-            findApp(listOf("com.google.android.youtube"), listOf("youtube")),
-            findApp(listOf("com.google.android.apps.photos", "com.sec.android.gallery3d", "com.google.android.apps.photosgo"), listOf("photos", "gallery", "galeri", "fotoğraflar")),
-            findApp(listOf("com.google.android.contacts", "com.android.contacts"), listOf("contacts", "kişiler", "rehber")),
-            findApp(listOf("com.android.camera2", "com.sec.android.app.camera", "com.google.android.GoogleCamera"), listOf("camera", "kamera"))
-        ).distinctBy { it.packageName }
-        if (starterApps.isNotEmpty()) {
-            val phone = starterApps.firstOrNull { app -> app.label.lowercase(Locale.ROOT).let { it.contains("phone") || it.contains("telefon") || it.contains("dialer") || it.contains("arama") } }
-            val messages = starterApps.firstOrNull { app -> app.label.lowercase(Locale.ROOT).let { it.contains("message") || it.contains("mesaj") } }
-            val pins = starterApps.map { it.packageName }
-            val sizes = linkedMapOf<String, String>()
-            if (clockWidgetEnabled) sizes["weather"] = "6x3"
-            if (prefs.getBoolean("music_tile_enabled", true)) sizes["music"] = "4x2"
-            pins.forEach { sizes["app:$it"] = "1x1" }
-            val positions = linkedMapOf<String, TilePosition>()
-            if (clockWidgetEnabled) positions["weather"] = TilePosition(0, 0)
-            if (prefs.getBoolean("music_tile_enabled", true)) positions["music"] = TilePosition(0, if (clockWidgetEnabled) 3 else 0)
-            val occupied = linkedMapOf<String, TilePosition>()
-            val orderedIds = buildList {
-                if (clockWidgetEnabled) add("weather")
-                if (prefs.getBoolean("music_tile_enabled", true)) add("music")
-            }
-            orderedIds.forEach { id -> positions[id]?.let { occupied[id] = it } }
-            fun reserveApp(app: LaunchableApp, preferred: TilePosition) {
-                val id = "app:${app.packageName}"
-                findFreePositionWithinRows(id, preferred, sizes, occupied, availableRows)?.let { pos ->
-                    positions[id] = pos
-                    occupied[id] = pos
-                }
-            }
-            phone?.let { reserveApp(it, TilePosition(0, availableRows - 1)) }
-            messages?.let { reserveApp(it, TilePosition(5, availableRows - 1)) }
-            starterApps.filter { it != phone && it != messages }.shuffled(kotlin.random.Random(System.currentTimeMillis())).forEach { reserveApp(it, TilePosition(0, 0)) }
-            val order = orderedIds + starterApps.map { "app:${it.packageName}" }
-            val edit = prefs.edit().putString("pinned_apps", pins.joinToString(","))
-                .putString("tile_order", order.joinToString(","))
-                .putBoolean("starter_layout_applied", true)
-                .putString("size_music", "4x2")
-            if (clockWidgetEnabled) edit.putString("size_weather", "6x3")
-            positions.forEach { (id, pos) -> edit.putString("position_$id", "${pos.x},${pos.y}") }
-            edit.apply()
-            defaultsApplied++
-        } else {
-            // Do not mark setup complete until at least one supported app can be pinned.
-        }
+        tileOrder = completeOrder
+        tileSizes = refreshedSizes
+        tilePositions = initialTilePositions(refreshedIds, refreshedSizes, prefs)
     }
-    LaunchedEffect(Unit) { prefs.edit().putString("size_music", "4x2").apply() }
-    // Clean up tile and folder records for uninstalled apps, including in-memory state.
+    // Remove tile and folder records for uninstalled apps (including in-memory state).
     LaunchedEffect(apps) {
         if (apps.isEmpty()) return@LaunchedEffect
         val installed = apps.mapTo(hashSetOf<String>()) { it.packageName }
@@ -200,15 +167,175 @@ internal fun HomeScreen(
     var hoveredDropTarget by remember { mutableStateOf<String?>(null) }
     var renameFolder by remember { mutableStateOf<String?>(null) }
     var folderNameDraft by remember { mutableStateOf("") }
+    var availableRows by remember { mutableIntStateOf(8) }
+    // Apply the starter layout once after the launcher app list has loaded.
+    // Existing user-pinned apps and folders are preserved.
+    LaunchedEffect(apps, availableRows, clockWidgetEnabled, musicWidgetEnabled) {
+        if (apps.isEmpty() || availableRows < 1 || prefs.getBoolean("starter_layout_v3_applied", false)) {
+            return@LaunchedEffect
+        }
+
+        fun findStarterApp(packageCandidates: List<String>, labelCandidates: List<String>): LaunchableApp? {
+            return packageCandidates.firstNotNullOfOrNull { packageName ->
+                apps.firstOrNull { it.packageName == packageName }
+            } ?: apps.firstOrNull { app ->
+                val label = app.label.lowercase(Locale.ROOT)
+                labelCandidates.any { candidate -> label == candidate || label.contains(candidate) }
+            }
+        }
+
+        val phoneApp = findStarterApp(
+            listOf(
+                "com.google.android.dialer",
+                "com.android.dialer",
+                "com.samsung.android.dialer",
+                "com.sec.android.app.dialertab",
+                "com.oneplus.dialer",
+                "com.miui.dialer",
+                "com.oplus.dialer"
+            ),
+            listOf("phone", "dialer", "call")
+        )
+        val messagesApp = findStarterApp(
+            listOf(
+                "com.google.android.apps.messaging",
+                "com.samsung.android.messaging",
+                "com.android.messaging",
+                "com.android.mms"
+            ),
+            listOf("messages", "messaging", "text messages")
+        )
+
+        val starterApps = listOfNotNull(
+            phoneApp,
+            messagesApp,
+            findStarterApp(
+                listOf("com.android.settings", "com.samsung.android.settings"),
+                listOf("settings")
+            ),
+            findStarterApp(listOf("com.android.vending"), listOf("play store", "google play")),
+            findStarterApp(listOf("com.android.chrome"), listOf("chrome")),
+            findStarterApp(listOf("com.google.android.youtube"), listOf("youtube")),
+            findStarterApp(
+                listOf(
+                    "com.google.android.apps.photos",
+                    "com.sec.android.gallery3d",
+                    "com.google.android.apps.photosgo",
+                    "com.miui.gallery",
+                    "com.oplus.gallery",
+                    "com.oneplus.gallery"
+                ),
+                listOf("gallery", "photos", "photo")
+            ),
+            findStarterApp(
+                listOf(
+                    "com.google.android.contacts",
+                    "com.android.contacts",
+                    "com.samsung.android.app.contacts"
+                ),
+                listOf("contacts", "address book")
+            ),
+            findStarterApp(
+                listOf(
+                    "com.android.camera2",
+                    "com.sec.android.app.camera",
+                    "com.google.android.GoogleCamera",
+                    "com.miui.camera",
+                    "com.oplus.camera",
+                    "com.oneplus.camera"
+                ),
+                listOf("camera")
+            )
+        ).distinctBy { it.packageName }
+
+        if (starterApps.isEmpty()) return@LaunchedEffect
+
+        val legacyAutoSearchPackages = setOf(
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.apps.searchlite"
+        )
+        val shouldRemoveLegacySearchTile = prefs.getBoolean("starter_layout_v2_applied", false)
+        val existingPins = prefs.getString("pinned_apps", "").orEmpty()
+            .split(",").filter(String::isNotBlank)
+            .filterNot { shouldRemoveLegacySearchTile && it in legacyAutoSearchPackages }
+            .distinct()
+        val existingFolders = prefs.getString("folders", "").orEmpty()
+            .split(",").filter(String::isNotBlank).map { "folder:$it" }
+        val existingIds = fixedIds + existingPins.map { "app:$it" } + existingFolders
+        val sizes = existingIds.associateWithTo(linkedMapOf()) { id ->
+            prefs.getString(
+                "size_$id",
+                when {
+                    id == "weather" -> "6x3"
+                    id == "music" -> "4x2"
+                    id.startsWith("folder:") -> "1x1"
+                    else -> "1x1"
+                }
+            ) ?: "1x1"
+        }
+        starterApps.forEach { app ->
+            sizes.putIfAbsent("app:${app.packageName}", "1x1")
+        }
+
+        // Preserve saved widget/app positions before placing any missing starter apps.
+        val positions = initialTilePositions(existingIds, sizes, prefs).toMutableMap()
+        val alreadyStored = storedPackages(prefs)
+
+        fun reserveApp(app: LaunchableApp, preferred: TilePosition) {
+            val id = "app:${app.packageName}"
+            if (app.packageName in alreadyStored || id in positions) return
+            findFreePositionWithinRows(id, preferred, sizes, positions, availableRows)
+                ?.let { positions[id] = it }
+        }
+
+        // Keep Phone at the lower-left and Messages at the lower-right.
+        phoneApp?.let { reserveApp(it, TilePosition(0, availableRows - 1)) }
+        messagesApp?.let { reserveApp(it, TilePosition(5, availableRows - 1)) }
+
+        starterApps
+            .filter { it != phoneApp && it != messagesApp }
+            .forEach { app -> reserveApp(app, TilePosition(0, 0)) }
+
+        val newStarterPins = starterApps
+            .filter { "app:${it.packageName}" in positions && it.packageName !in existingPins }
+            .map { it.packageName }
+        val allPins = (existingPins + newStarterPins).distinct()
+        val finalIds = fixedIds + allPins.map { "app:$it" } + existingFolders
+        val savedOrder = prefs.getString("tile_order", null)?.split(",")
+            ?.filter { it in finalIds }.orEmpty()
+        val finalOrder = (savedOrder + finalIds.filterNot { it in savedOrder }).distinct()
+        val finalSizes = finalIds.associateWith { id -> sizes[id] ?: "1x1" }
+
+        val edit = prefs.edit()
+            .putString("pinned_apps", allPins.joinToString(","))
+            .putString("tile_order", finalOrder.joinToString(","))
+            .putBoolean("starter_layout_v2_applied", true)
+            .putBoolean("starter_layout_v3_applied", true)
+
+        if (shouldRemoveLegacySearchTile) {
+            legacyAutoSearchPackages.forEach { packageName ->
+                val id = "app:$packageName"
+                edit.remove("size_$id").remove("position_$id")
+            }
+        }
+        finalSizes.forEach { (id, size) -> edit.putString("size_$id", size) }
+        positions.forEach { (id, position) ->
+            edit.putString("position_$id", "${position.x},${position.y}")
+        }
+        edit.apply()
+
+        tileOrder = finalOrder
+        tileSizes = finalSizes
+        tilePositions = positions
+    }
     val musicSnapshot by MediaPlaybackStore.snapshot.collectAsState()
     val hasMediaAccess by MediaPlaybackStore.accessEnabled.collectAsState()
-    val musicProviderName = MediaPlaybackStore.selectedProviderLabel(context)
     val notificationCounts by NotificationBadgeStore.counts.collectAsState()
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) { while (true) { now = Date(); delay(30_000) } }
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-    val date = SimpleDateFormat("d MMMM EEEE", Locale("tr")).format(now)
-    val longDate = SimpleDateFormat("d MMMM yyyy EEEE", Locale("tr")).format(now)
+    val time = SimpleDateFormat("HH:mm", Locale.ENGLISH).format(now)
+    val date = SimpleDateFormat("d MMMM EEEE", englishLocale).format(now)
+    val longDate = SimpleDateFormat("d MMMM yyyy EEEE", englishLocale).format(now)
     Column(Modifier.fillMaxSize().modernOverlay().padding(horizontal = 18.dp, vertical = 28.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val gap = 8.dp
@@ -240,10 +367,10 @@ internal fun HomeScreen(
                 gridBounds.value = Rect(origin.x, origin.y, origin.x + coords.size.width, origin.y + coords.size.height)
             }) {
                         tileOrder.filter { it in boundedPositions }.forEach { id ->
-                            val dims = tileSizes[id] ?: "2x2"
+                            val dims = tileSizes[id] ?: "1x1"
                             val dimensions = dims.split('x')
-                            val span = dimensions[0].toIntOrNull() ?: 2
-                            val heightUnits = dimensions.getOrNull(1)?.toIntOrNull() ?: 2
+                            val span = dimensions[0].toIntOrNull() ?: 1
+                            val heightUnits = dimensions.getOrNull(1)?.toIntOrNull() ?: 1
                             val width = cell * span + gap * (span - 1)
                             val height = cell * heightUnits + gap * (heightUnits - 1)
                             val appIconSize = minOf(width, height) * 0.42f
@@ -295,7 +422,7 @@ internal fun HomeScreen(
                                     openFolderSourceBounds = folderTileBounds[folderId]
                                     openFolder = folderId
                                 }
-                                else pinned?.let { context.packageManager.getLaunchIntentForPackage(it.packageName)?.let(context::startActivity) }
+                                else pinned?.let { context.packageManager.getLaunchIntentForPackage(it.packageName)?.let { intent -> context.launchSafely(intent) } }
                             },
                                 onLongPress = { if (pinned != null || folderId != null || id == "weather" || id == "music") menuTarget = id },
                                 onDrop = { target ->
@@ -331,12 +458,17 @@ internal fun HomeScreen(
                                         return@DragReorderTile
                                     }
                                     val pins = prefs.getString("pinned_apps", "").orEmpty().split(",").filter { it.isNotBlank() && it !in members }
-                                    val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank) + newFolder.removePrefix("folder:")
-                                    prefs.edit().putString("pinned_apps", pins.joinToString(",")).putString("folders", folders.joinToString(","))
-                                        .putString("folder_apps:${newFolder.removePrefix("folder:")}", members.joinToString(","))
-                                        .putString("folder_name:${newFolder.removePrefix("folder:")}", "Folder")
-                                        .putString("tile_order", nextOrder.joinToString(",")).putString("size_$newFolder", "1x1").apply()
+                                    val folderKey = newFolder.removePrefix("folder:")
+                                    val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank) + folderKey
                                     val folderEdit = prefs.edit()
+                                        .putString("pinned_apps", pins.joinToString(","))
+                                        .putString("folders", folders.joinToString(","))
+                                        .putString("folder_apps:$folderKey", members.joinToString(","))
+                                        .putString("folder_name:$folderKey", "Folder")
+                                        .putString("tile_order", nextOrder.joinToString(","))
+                                        .putString("size_$newFolder", "1x1")
+                                        .remove("size_$id").remove("position_$id")
+                                        .remove("size_$dropTarget").remove("position_$dropTarget")
                                     nextPositions.forEach { (key, pos) -> folderEdit.putString("position_$key", "${pos.x},${pos.y}") }
                                     folderEdit.apply()
                                     tileOrder = nextOrder
@@ -360,17 +492,17 @@ internal fun HomeScreen(
                                     "music" -> MusicTile(
                                         snapshot = musicSnapshot,
                                         hasAccess = hasMediaAccess,
-                                        providerName = musicProviderName,
                                         tileBackground = tileBackground,
-                                        transparentBackground = musicTransparentBackground,
+                                        transparentBackground = false,
                                         modifier = Modifier.fillMaxSize(),
-                                        onEnableAccess = { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                                        onOpenMusicProvider = {
-                                            MediaPlaybackStore.openSelectedProvider(context)
+                                        onEnableAccess = { context.launchSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Unable to open notification settings") },
+                                        onOpenMediaApp = {
+                                            val pkg = musicSnapshot.packageName.ifBlank { "com.google.android.apps.youtube.music" }
+                                            context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent -> context.launchSafely(intent) }
                                         }
                                     )
                                     else -> if (folderId != null) FolderTile(folderMembers, apps, tileBackground, notificationCounts, Modifier.fillMaxSize()) else if (pinned != null) {
-                                        val bitmap = remember(pinned.packageName) { pinned.icon.toBitmap(96, 96).asImageBitmap() }
+                                        val bitmap = remember(pinned.packageName, pinned.icon) { pinned.icon.toBitmap(96, 96).asImageBitmap() }
                                         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).background(tileBackground.brush), contentAlignment = Alignment.Center) {
                                             androidx.compose.foundation.Image(bitmap, pinned.label, Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                                             NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
@@ -379,12 +511,12 @@ internal fun HomeScreen(
                                 }
                             }
                             DropdownMenu(expanded = menuTarget == id, onDismissRequest = { menuTarget = null }) {
-                                (if (id == "music") emptyList() else if (folderId != null) listOf("1x1", "2x2", "4x2", "4x4") else if (id == "weather") listOf("1x1", "2x2", "4x2", "6x3") else listOf("1x1", "2x2", "4x2")).forEach { option ->
+                                (if (folderId != null) listOf("1x1", "2x2", "4x2", "4x4") else if (id == "weather") listOf("1x1", "2x2", "4x2", "6x3") else listOf("1x1", "2x2", "4x2")).forEach { option ->
                                     DropdownMenuItem(text = { Text("▦  Size: $option") }, onClick = {
                                         val updatedSizes = tileSizes + (id to option)
                                         val updatedPositions = placeTilePositionsWithinRows(tileOrder, updatedSizes, tilePositions, rowCount, id, tilePositions[id] ?: TilePosition(0, 0))
                                         if (id !in updatedPositions) {
-                                            Toast.makeText(context, "This tile size does not fit on the home screen.", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "This tile size does not fit on the home screen", Toast.LENGTH_SHORT).show()
                                             menuTarget = null
                                             return@DropdownMenuItem
                                         }
@@ -397,30 +529,49 @@ internal fun HomeScreen(
                                         menuTarget = null
                                     })
                                 }
-                                DropdownMenuItem(text = { Text("−  Remove from home screen") }, onClick = {
+                                DropdownMenuItem(text = { Text("−  Remove from Home") }, onClick = {
                                     val members = folderId?.let { prefs.getString("folder_apps:$it", "").orEmpty().split(",").filter(String::isNotBlank) }.orEmpty()
                                     val nextOrder = tileOrder.filterNot { it == id } + members.map { "app:$it" }
                                     val nextSizes = (tileSizes - id) + members.associate { "app:$it" to "2x2" }
                                     val restoredPositions = placeTilePositionsWithinRows(nextOrder, nextSizes, tilePositions, rowCount)
                                     if (restoredPositions.size < nextOrder.size) {
-                                        Toast.makeText(context, "Not enough space on the home screen to add the folder apps", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Not enough space on the home screen to add the folder's apps", Toast.LENGTH_SHORT).show()
                                         menuTarget = null
                                         return@DropdownMenuItem
                                     }
                                     tileOrder = nextOrder
                                     tileSizes = nextSizes
                                     tilePositions = restoredPositions
-                                    if (id.startsWith("app:")) {
+                                    val edit = prefs.edit().putString("tile_order", nextOrder.joinToString(","))
+                                    if (id == "weather") {
+                                        edit.putBoolean("clock_widget_enabled", false)
+                                            .remove("size_$id").remove("position_$id")
+                                        onClockWidgetChanged(false)
+                                    } else if (id == "music") {
+                                        edit.putBoolean("music_widget_enabled", false)
+                                            .remove("size_$id").remove("position_$id")
+                                        onMusicWidgetChanged(false)
+                                    } else if (id.startsWith("app:")) {
                                         val remaining = prefs.getString("pinned_apps", "").orEmpty().split(",").filter { it.isNotBlank() && it != id.removePrefix("app:") }
-                                        prefs.edit().putString("pinned_apps", remaining.joinToString(",")).apply()
-                                    }
-                                    if (folderId != null) {
+                                        edit.putString("pinned_apps", remaining.joinToString(","))
+                                            .remove("size_$id").remove("position_$id")
+                                    } else if (folderId != null) {
                                         val folders = prefs.getString("folders", "").orEmpty().split(",").filter { it.isNotBlank() && it != folderId }
-                                        prefs.edit().putString("folders", folders.joinToString(",")).remove("folder_apps:$folderId").remove("folder_name:$folderId").remove("folder_color:$folderId").remove("folder_backdrop_color:$folderId").apply()
                                         val pins = (prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank) + members).distinct()
-                                        prefs.edit().putString("pinned_apps", pins.joinToString(",")).apply()
+                                        edit.putString("folders", folders.joinToString(","))
+                                            .putString("pinned_apps", pins.joinToString(","))
+                                            .remove("size_$id").remove("position_$id")
+                                            .remove("folder_apps:$folderId")
+                                            .remove("folder_name:$folderId")
+                                            .remove("folder_color:$folderId")
+                                            .remove("folder_backdrop_color:$folderId")
+                                            .remove("folder_order:$folderId")
+                                        prefs.all.keys.filter { it.startsWith("folder_pos:$folderId:") || it.startsWith("folder_size:$folderId:") }
+                                            .forEach { edit.remove(it) }
+                                        members.forEach { memberPkg -> edit.putString("size_app:$memberPkg", "2x2") }
+                                        restoredPositions.forEach { (key, pos) -> edit.putString("position_$key", "${pos.x},${pos.y}") }
                                     }
-                                    prefs.edit().putString("tile_order", nextOrder.joinToString(",")).apply()
+                                    edit.apply()
                                     menuTarget = null
                                 })
                                 if (folderId != null) DropdownMenuItem(text = { Text("✎  Rename folder") }, onClick = {
@@ -430,11 +581,11 @@ internal fun HomeScreen(
                                 })
                                 if (pinned != null) {
                                     DropdownMenuItem(text = { Text("ⓘ  App info") }, onClick = {
-                                        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${pinned.packageName}")))
+                                        context.launchSafely(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${pinned.packageName}")), "Unable to open app info")
                                         menuTarget = null
                                     })
-                                    DropdownMenuItem(text = { Text("⊖  Uninstall app") }, onClick = {
-                                        context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${pinned.packageName}")))
+                                    DropdownMenuItem(text = { Text("⊖  Remove app") }, onClick = {
+                                        context.launchSafely(Intent(Intent.ACTION_DELETE, Uri.parse("package:${pinned.packageName}")), "Unable to open the uninstall screen")
                                         menuTarget = null
                                     })
                                 }
@@ -462,14 +613,14 @@ internal fun HomeScreen(
                 // folder dialog from remaining open when the user returns.
                 openFolder = null
                 openFolderSourceBounds = null
-                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
+                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> context.launchSafely(intent) }
             }, onMoveToHome = { app ->
                 val appId = "app:${app.packageName}"
                 val membersNow = prefs.getString("folder_apps:$folderId", "").orEmpty().split(",").filter { it.isNotBlank() && it != app.packageName }
                 val nextSizes = tileSizes + (appId to "1x1")
                 val nextPos = findFirstFreePositionWithinRows(appId, nextSizes, tilePositions, availableRows)
                 if (nextPos == null) {
-                    Toast.makeText(context, "Home screen is full. Remove a tile first.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "The home screen is full. Remove a tile first.", Toast.LENGTH_SHORT).show()
                     return@FolderDialog
                 }
                 val nextOrder = tileOrder + appId
@@ -483,10 +634,29 @@ internal fun HomeScreen(
             })
         }
         renameFolder?.let { folderId ->
-            AlertDialog(onDismissRequest = { renameFolder = null }, title = { Text("Folder name") },
-                text = { androidx.compose.foundation.text.BasicTextField(folderNameDraft, { folderNameDraft = it }, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 18.sp)) },
+            AlertDialog(
+                onDismissRequest = { renameFolder = null },
+                containerColor = Color(0xFF1C1C1C),
+                titleContentColor = Color.White,
+                textContentColor = Color.White,
+                shape = RectangleShape,
+                title = { Text("Folder name") },
+                text = {
+                    BasicTextField(
+                        value = folderNameDraft,
+                        onValueChange = { folderNameDraft = it },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 18.sp),
+                        modifier = Modifier.fillMaxWidth()
+                            .background(Color(0xFF2A2A2A))
+                            .border(1.dp, Color.White.copy(alpha = 0.2f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                },
                 confirmButton = { TextButton(onClick = { prefs.edit().putString("folder_name:$folderId", folderNameDraft.ifBlank { "Folder" }).apply(); renameFolder = null }) { Text("Save") } },
-                dismissButton = { TextButton(onClick = { renameFolder = null }) { Text("Discard") } })
+                dismissButton = { TextButton(onClick = { renameFolder = null }) { Text("Cancel") } }
+            )
         }
     }
 }

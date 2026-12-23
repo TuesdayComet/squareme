@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class MusicSnapshot(
     val hasSession: Boolean = false,
+    val packageName: String = "",
     val title: String = "",
     val artist: String = "",
     val artwork: Bitmap? = null,
@@ -31,27 +32,6 @@ object NotificationBadgeStore {
 }
 
 object MediaPlaybackStore {
-    @Volatile internal var refreshAction: (() -> Unit)? = null
-    fun requestRefresh() { refreshAction?.invoke() }
-
-    private const val YOUTUBE_MUSIC_PACKAGE = "com.google.android.apps.youtube.music"
-    private const val SPOTIFY_PACKAGE = "com.spotify.music"
-
-    fun selectedProvider(context: Context): String =
-        context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
-            .getString("music_provider", "youtube_music") ?: "youtube_music"
-
-    fun selectedPackage(context: Context): String =
-        if (selectedProvider(context) == "spotify") SPOTIFY_PACKAGE else YOUTUBE_MUSIC_PACKAGE
-
-    fun selectedProviderLabel(context: Context): String =
-        if (selectedProvider(context) == "spotify") "Spotify" else "YouTube Music"
-
-    fun openSelectedProvider(context: Context) {
-        val packageName = selectedPackage(context)
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-        if (launchIntent != null) context.startActivity(launchIntent)
-    }
     private val mutableSnapshot = MutableStateFlow(MusicSnapshot())
     private val mutableAccess = MutableStateFlow(false)
     val snapshot: StateFlow<MusicSnapshot> = mutableSnapshot
@@ -78,7 +58,7 @@ object MediaPlaybackStore {
     internal fun update() = publish(controller)
 
     private fun publish(value: MediaController?) {
-        if (value == null || value.packageName !in setOf(YOUTUBE_MUSIC_PACKAGE, SPOTIFY_PACKAGE)) {
+        if (value == null) {
             mutableSnapshot.value = MusicSnapshot()
             return
         }
@@ -86,6 +66,7 @@ object MediaPlaybackStore {
         val playback = value.playbackState
         mutableSnapshot.value = MusicSnapshot(
             hasSession = true,
+            packageName = value.packageName.orEmpty(),
             title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
             artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
@@ -121,7 +102,7 @@ class PlaybackNotificationListener : NotificationListenerService() {
     }
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-        bindYouTubeMusic(controllers.orEmpty())
+        bindActiveSession(controllers.orEmpty())
     }
 
     override fun onListenerConnected() {
@@ -132,11 +113,8 @@ class PlaybackNotificationListener : NotificationListenerService() {
         manager = sessionManager
         val listenerComponent = ComponentName(this, PlaybackNotificationListener::class.java)
         try {
-            sessionManager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent)
-            MediaPlaybackStore.refreshAction = {
-                runCatching { bindYouTubeMusic(sessionManager.getActiveSessions(listenerComponent).orEmpty()) }
-            }
-            bindYouTubeMusic(sessionManager.getActiveSessions(listenerComponent).orEmpty())
+            sessionManager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent, notificationHandler)
+            bindActiveSession(sessionManager.getActiveSessions(listenerComponent).orEmpty())
         } catch (_: SecurityException) {
             MediaPlaybackStore.setController(null)
         }
@@ -145,7 +123,6 @@ class PlaybackNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         notificationHandler.removeCallbacks(refreshNotificationCounts)
         manager?.removeOnActiveSessionsChangedListener(sessionsListener)
-        MediaPlaybackStore.refreshAction = null
         activeController?.unregisterCallback(callback)
         activeController = null
         MediaPlaybackStore.setController(null)
@@ -165,7 +142,6 @@ class PlaybackNotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         notificationHandler.removeCallbacks(refreshNotificationCounts)
         manager?.removeOnActiveSessionsChangedListener(sessionsListener)
-        MediaPlaybackStore.refreshAction = null
         activeController?.unregisterCallback(callback)
         activeController = null
         MediaPlaybackStore.setController(null)
@@ -173,26 +149,32 @@ class PlaybackNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private fun bindYouTubeMusic(controllers: List<MediaController>) {
-        val targetPackage = MediaPlaybackStore.selectedPackage(this)
-        val match = controllers.firstOrNull { it.packageName == targetPackage }
+    private fun bindActiveSession(controllers: List<MediaController>) {
+        // Prefer the active playback session, then YouTube Music, then the first available media session.
+        val match = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: controllers.firstOrNull { it.packageName == "com.google.android.apps.youtube.music" }
+            ?: controllers.firstOrNull()
         if (activeController !== match) {
             activeController?.unregisterCallback(callback)
             activeController = match
-            match?.registerCallback(callback)
+            match?.registerCallback(callback, notificationHandler)
         }
         MediaPlaybackStore.setController(match)
     }
 
     private fun updateNotificationCounts() {
-        val counts = activeNotifications.orEmpty()
-            .filter { it.packageName != packageName && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
+        val counts = runCatching { activeNotifications.orEmpty().toList() }.getOrDefault(emptyList())
+            .filter {
+                it.packageName != packageName &&
+                    (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 &&
+                    (it.notification.flags and Notification.FLAG_ONGOING_EVENT) == 0
+            }
             .groupingBy { it.packageName }
             .eachCount()
         NotificationBadgeStore.update(counts)
     }
 
-    /** Combines rapid notification updates into one emission to reduce unnecessary launcher recompositions. */
+    /** Combines rapid notification updates into a single count to reduce unnecessary launcher redraws. */
     private fun scheduleNotificationCountRefresh() {
         notificationHandler.removeCallbacks(refreshNotificationCounts)
         notificationHandler.postDelayed(refreshNotificationCounts, 200L)

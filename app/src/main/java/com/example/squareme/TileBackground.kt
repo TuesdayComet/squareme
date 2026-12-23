@@ -88,7 +88,7 @@ internal data class TileBackgroundOption(val key: String, val name: String, val 
         return Brush.linearGradient(if (shown.size == 1) listOf(shown.first(), shown.first()) else shown)
     }
 
-    /** A version of the same color with a background opacity of [value] (0..1). Icons and text are unaffected. */
+    /** A version of the same color with the background at [value] opacity (0..1). Icons and text are unaffected. */
     fun withAlpha(value: Float): TileBackgroundOption = copy(alpha = value.coerceIn(0f, 1f))
 }
 
@@ -133,26 +133,14 @@ internal val tileBackgroundOptions = listOf(
     TileBackgroundOption("gradient_lemon", "Lemonade", listOf(Color(0xFFFDC830), Color(0xFFF37335))),
     TileBackgroundOption("gradient_royal", "Royal", listOf(Color(0xFF141E30), Color(0xFF3A5F9A))),
     TileBackgroundOption("gradient_midnight", "Midnight", listOf(Color(0xFF232526), Color(0xFF5B6168))),
-
-    // New multi-stop gradient themes
-    TileBackgroundOption("gradient_sunset_glow", "Sunset Glow", listOf(
-        Color(0xFF32152F), Color(0xFF69213F), Color(0xFF9B3039), Color(0xFFE94B2E)
-    )),
-    TileBackgroundOption("gradient_midnight_aurora", "Midnight Aurora", listOf(
-        Color(0xFF10152F), Color(0xFF34245F), Color(0xFF176B78), Color(0xFF39C6B5)
-    )),
-    TileBackgroundOption("gradient_ocean_depth", "Ocean Depth", listOf(
-        Color(0xFF092B3A), Color(0xFF07566B), Color(0xFF087F9B), Color(0xFF39C5C8)
-    )),
-    TileBackgroundOption("gradient_sakura_dream", "Sakura Dream", listOf(
-        Color(0xFF54243F), Color(0xFF9B456D), Color(0xFFD77FA7), Color(0xFFB7A0D9)
-    )),
-    TileBackgroundOption("gradient_emerald_luxe", "Emerald Luxe", listOf(
-        Color(0xFF102D27), Color(0xFF17634B), Color(0xFF27966A), Color(0xFFC49A45)
-    )),
-    TileBackgroundOption("gradient_cosmic_violet", "Cosmic Violet", listOf(
-        Color(0xFF21123F), Color(0xFF542477), Color(0xFFAD347F), Color(0xFF3866C8)
-    ))
+    // Blue → turquoise → blue: bright in the center and darker at the edges, giving the tile a rounded, glass-like 3D appearance.
+    TileBackgroundOption("gradient_blue_turquoise", "Blue Turquoise", listOf(Color(0xFF1F6FEB), Color(0xFF18D2C4), Color(0xFF1F6FEB))),
+    TileBackgroundOption("gradient_glass_blue", "Glass Blue", listOf(Color(0xFF0B4FB3), Color(0xFF3FD0E8), Color(0xFF0B4FB3))),
+    TileBackgroundOption("gradient_ice_sphere", "Ice Sphere", listOf(Color(0xFF8BE0FF), Color(0xFF2D8CFF), Color(0xFF0A3F94))),
+    TileBackgroundOption("gradient_turquoise_sphere", "Turquoise Sphere", listOf(Color(0xFF8FF5E8), Color(0xFF14B8B0), Color(0xFF07625F))),
+    TileBackgroundOption("gradient_deep_ocean", "Deep Ocean", listOf(Color(0xFF2AA8FF), Color(0xFF0A63C9), Color(0xFF052E66))),
+    TileBackgroundOption("gradient_lagoon_shine", "Lagoon Glow", listOf(Color(0xFF0E5CC7), Color(0xFF22E0CF), Color(0xFF0B6B8E))),
+    TileBackgroundOption("gradient_night_turquoise", "Night Turquoise", listOf(Color(0xFF072C66), Color(0xFF12A5A8), Color(0xFF072C66)))
 )
 
 internal fun initialTileBackground(prefs: android.content.SharedPreferences): TileBackgroundOption {

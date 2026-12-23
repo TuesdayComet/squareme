@@ -94,30 +94,19 @@ fun LauncherApp(repository: AppRepository) {
     val context = LocalContext.current
     val launcherPrefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     var tileBackground by remember(context) { mutableStateOf(initialTileBackground(launcherPrefs)) }
-    val initialWeatherLocation = remember(launcherPrefs) {
-        val savedLocation = launcherPrefs.getString("weather_location", null)
-        if (savedLocation.isNullOrBlank()) {
-            launcherPrefs.edit()
-                .putString("weather_location", "London")
-                .putString("weather_latitude", "51.5072")
-                .putString("weather_longitude", "-0.1276")
-                .apply()
-            "London"
-        } else {
-            savedLocation
-        }
-    }
-    var weatherLocation by remember(launcherPrefs) { mutableStateOf(initialWeatherLocation) }
+    var weatherLocation by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_location", "London") ?: "London") }
     var weatherLatitude by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_latitude", "")?.toDoubleOrNull()) }
     var weatherLongitude by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_longitude", "")?.toDoubleOrNull()) }
     var displayedWeatherTemperature by remember { mutableStateOf("--°") }
     var weatherIcon by remember { mutableStateOf("…") }
     var weatherBackgroundMode by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_background_mode", "system") ?: "system") }
-    var musicBackgroundMode by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("music_background_mode", "system") ?: "system") }
+    var clockWidgetEnabled by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getBoolean("clock_widget_enabled", true)) }
+    var musicWidgetEnabled by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getBoolean("music_widget_enabled", true)) }
 
-    // On existing installations, look up the selected location once if coordinates are not saved.
-    LaunchedEffect(weatherLocation, weatherLatitude, weatherLongitude) {
-        if (weatherLocation.isBlank()) return@LaunchedEffect
+    // For existing installations without saved coordinates, the selected location is searched once.
+    LaunchedEffect(weatherLocation, weatherLatitude, weatherLongitude, clockWidgetEnabled) {
+        // Weather data is not fetched while the clock widget is disabled.
+        if (!clockWidgetEnabled || weatherLocation.isBlank()) return@LaunchedEffect
 
         if (weatherLatitude == null || weatherLongitude == null) {
             val match = withContext(Dispatchers.IO) {
@@ -130,6 +119,9 @@ fun LauncherApp(repository: AppRepository) {
                     .putString("weather_latitude", match.latitude.toString())
                     .putString("weather_longitude", match.longitude.toString())
                     .apply()
+            } else {
+                displayedWeatherTemperature = "--°"
+                weatherIcon = "?"
             }
             return@LaunchedEffect
         }
@@ -147,31 +139,14 @@ fun LauncherApp(repository: AppRepository) {
     }
 
     val appearance = remember(launcherPrefs) { AppearanceState(launcherPrefs) }
-    // Load and draw the wallpaper only in Modern mode; Classic mode does not use it.
+    // The wallpaper is loaded only in Modern mode; it is neither loaded nor drawn in Classic mode.
     LaunchedEffect(appearance.isModern, appearance.photoVersion) {
-        appearance.photo = if (appearance.isModern) LauncherPhoto.load(context) else null
+        appearance.photo = if (appearance.isModern) LauncherPhoto.load(context, appearance.wallpaperKey) else null
     }
     val tileLook = if (appearance.isModern) tileBackground.withAlpha(1f - appearance.tileTransparency) else tileBackground
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
     var drawer by remember { mutableStateOf(false) }
     var metroSettings by remember { mutableStateOf(false) }
-    var isSquaremeDefaultHome by remember { mutableStateOf(false) }
-    var defaultHomePromptDismissed by remember {
-        mutableStateOf(launcherPrefs.getBoolean("default_home_prompt_dismissed", false))
-    }
-
-    fun checkDefaultHome(): Boolean {
-        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val resolved = context.packageManager.resolveActivity(homeIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-        return resolved?.activityInfo?.packageName == context.packageName
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            isSquaremeDefaultHome = checkDefaultHome()
-            delay(1000)
-        }
-    }
     var toolsRailOpen by remember { mutableStateOf(false) }
     var toolsRailProgress by remember { mutableFloatStateOf(0f) }
     var toolsRailSettleToken by remember { mutableIntStateOf(0) }
@@ -184,7 +159,7 @@ fun LauncherApp(repository: AppRepository) {
     val notificationSwipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
     val appRefreshVersion by AppListRefreshSignal.version.collectAsState()
     LaunchedEffect(appRefreshVersion) {
-        if (apps.isNotEmpty()) delay(250) // Combine consecutive install/uninstall events into a single refresh.
+        if (apps.isNotEmpty()) delay(250) // Coalesce consecutive install/removal events into a single refresh.
         apps = withContext(Dispatchers.IO) { repository.loadApps() }
     }
     val homeVersion by HomeSignal.version.collectAsState()
@@ -214,25 +189,25 @@ fun LauncherApp(repository: AppRepository) {
     BackHandler(enabled = drawer && !metroSettings) { drawer = false }
     BackHandler(enabled = showSearchOverlay) { showSearchOverlay = false }
     BackHandler(enabled = toolsRailOpen) { toolsRailOpen = false; toolsRailSettleToken += 1 }
-    // Prevent Back on the launcher home screen from finishing the Activity and relaunching it through HOME.
+    // When the launcher is on the home screen, Back must not finish the Activity and cause HOME to restart it.
     BackHandler(enabled = !drawer && !showSearchOverlay && !toolsRailOpen) { }
 
     CompositionLocalProvider(LocalAppearance provides appearance) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().launcherBackdrop(0.30f, parallax = { drawerProgress }).pointerInput(
         drawer, metroSettings, tileDragging, rootWidthPx, toolsRailOpen, showSearchOverlay, notificationSwipeThreshold
     ) {
-        // Settings screen owns its own interactions; disable launcher edge swipes here.
+        // Horizontal launcher gestures are disabled while Settings is open so the content can use its own horizontal controls.
         if (metroSettings || tileDragging || showSearchOverlay) return@pointerInput
 
-        // Handle horizontal launcher swipes and vertical notification gestures in one pointer stream.
-        // This prevents separate pointerInput handlers from cancelling each other's gestures.
+        // Handle horizontal launcher swipes and vertical notification gestures in a single gesture stream.
+        // This prevents two separate pointerInput handlers from cancelling each other's gestures.
         val touchSlop = 12.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var previousX = down.position.x
             var totalX = 0f
             var totalY = 0f
-            var axis = 0 // 0: undecided, 1: horizontal, 2: vertical
+            var axis = 0 // 0: not selected yet, 1: horizontal, 2: vertical
             var toolGesture = !latestDrawer && toolsRailOpen
             var notificationRequested = false
             var horizontalStarted = false
@@ -259,7 +234,7 @@ fun LauncherApp(repository: AppRepository) {
                 if (axis == 1) {
                     change.consume()
                     horizontalStarted = true
-                    // Include movement from before touch slop in the first horizontal event.
+                    // Include movement before touch-slop is reached in the first horizontal event.
                     val effectiveDx = if (kotlin.math.abs(totalX) > touchSlop &&
                         kotlin.math.abs(totalX - dx) <= touchSlop
                     ) totalX else dx
@@ -267,14 +242,14 @@ fun LauncherApp(repository: AppRepository) {
                         toolGesture = true
                         toolsRailProgress = (toolsRailProgress + effectiveDx / rootWidthPx).coerceIn(0f, 1f)
                     } else if (!latestDrawer) {
-                        // When opening a closed drawer, count movement only to the left.
-                        // Small rightward corrections before the finger is lifted should not
-                        // reverse the drawer's opening progress.
+                        // When opening a closed drawer, count only movement to the left.
+                        // Small rightward corrections made before the finger is lifted must not
+                        // reverse the opening progress.
                         if (effectiveDx < 0f) {
                             drawerProgress = (drawerProgress - effectiveDx / rootWidthPx).coerceIn(0f, 1f)
                         }
                     } else {
-                        // When closing an open drawer, count movement only to the right.
+                        // When closing an open drawer, count only movement to the right.
                         if (effectiveDx > 0f) {
                             drawerProgress = (drawerProgress - effectiveDx / rootWidthPx).coerceIn(0f, 1f)
                         }
@@ -285,7 +260,7 @@ fun LauncherApp(repository: AppRepository) {
                     notificationRequested = true
                     change.consume()
                     if (totalY < 0f) showSearchOverlay = true
-                    else NotificationShadeController.open()
+                    else NotificationShadeController.open(context)
                 }
 
                 if (!change.pressed) break
@@ -296,7 +271,7 @@ fun LauncherApp(repository: AppRepository) {
                     toolsRailOpen = toolsRailProgress >= 0.1f
                     toolsRailSettleToken += 1
                 } else {
-                    // Keep the 5% threshold; animation always settles progress at 0 or 1.
+                    // Keep the 5% threshold; the animated progress always settles at either 0 or 1.
                     drawer = if (latestDrawer) drawerProgress >= 0.95f else drawerProgress >= 0.05f
                     if (!drawer) metroSettings = false
                     settleToken += 1
@@ -307,12 +282,14 @@ fun LauncherApp(repository: AppRepository) {
         Box(Modifier.graphicsLayer { translationX = -size.width * drawerProgress }.fillMaxSize()) {
             HomeScreen(
                 apps, tileLook,
-                homeVersion = homeVersion,
                 weatherLocation = weatherLocation,
                 weatherTemperature = displayedWeatherTemperature,
                 weatherIcon = weatherIcon,
                 weatherTransparentBackground = weatherBackgroundMode == "transparent",
-                musicTransparentBackground = false,
+                clockWidgetEnabled = clockWidgetEnabled,
+                musicWidgetEnabled = musicWidgetEnabled,
+                onClockWidgetChanged = { clockWidgetEnabled = it },
+                onMusicWidgetChanged = { musicWidgetEnabled = it },
                 onTileDrag = { tileDragging = it },
                 onGridRowsChanged = { homeMaxRows = it }
             )
@@ -323,11 +300,14 @@ fun LauncherApp(repository: AppRepository) {
                 weatherLocation = weatherLocation,
                 weatherTemperature = displayedWeatherTemperature,
                 weatherBackgroundMode = weatherBackgroundMode,
-                musicBackgroundMode = musicBackgroundMode,
+                clockWidgetEnabled = clockWidgetEnabled,
+                musicWidgetEnabled = musicWidgetEnabled,
                 onWeatherLocationSelected = { place ->
                     weatherLocation = place.name
                     weatherLatitude = place.latitude
                     weatherLongitude = place.longitude
+                    displayedWeatherTemperature = "--°"
+                    weatherIcon = "…"
                     launcherPrefs.edit()
                         .putString("weather_location", place.name)
                         .putString("weather_latitude", place.latitude.toString())
@@ -335,23 +315,28 @@ fun LauncherApp(repository: AppRepository) {
                         .apply()
                 },
                 onWeatherBackgroundChanged = { weatherBackgroundMode = it },
-                onMusicBackgroundChanged = { musicBackgroundMode = it },
+                onClockWidgetChanged = { clockWidgetEnabled = it },
+                onMusicWidgetChanged = { musicWidgetEnabled = it },
                 onOpenSettings = { metroSettings = true }, onBackFromSettings = { metroSettings = false }, onTileBackgroundChanged = { tileBackground = it }, onLaunch = { app ->
-            context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
+            context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> context.launchSafely(intent) }
         }, onAdd = { app ->
             val prefs = context.getSharedPreferences("launcher", 0)
             val pins = prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank).toMutableSet()
+            val allStored = storedPackages(prefs)
             if (app.packageName in pins) {
-                Toast.makeText(context, "App is already on the home screen", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "This app is already on the home screen", Toast.LENGTH_SHORT).show()
+            } else if (app.packageName in allStored) {
+                Toast.makeText(context, "This app is already in a folder", Toast.LENGTH_SHORT).show()
             } else {
                 val appId = "app:${app.packageName}"
                 val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank).map { "folder:$it" }
-                val homeIds = listOf("weather", "music") + pins.map { "app:$it" } + folders
-                val sizes = homeIds.associateWith { id -> prefs.getString("size_$id", when { id == "weather" || id == "music" -> "4x2"; id.startsWith("folder:") -> "1x1"; else -> "2x2" })!! } + (appId to "1x1")
+                val fixedIds = listOfNotNull("weather".takeIf { clockWidgetEnabled }, "music".takeIf { musicWidgetEnabled })
+                val homeIds = fixedIds + pins.map { "app:$it" } + folders
+                val sizes = homeIds.associateWith { id -> prefs.getString("size_$id", when { id == "weather" -> "6x3"; id == "music" -> "4x2"; id.startsWith("folder:") -> "1x1"; else -> "1x1" })!! } + (appId to "1x1")
                 val positions = placeTilePositionsWithinRows(homeIds, sizes, initialTilePositions(homeIds, sizes, prefs), homeMaxRows)
-                val firstFree = findFirstFreePositionWithinRows(appId, sizes + (appId to "1x1"), positions, homeMaxRows)
+                val firstFree = findFirstFreePositionWithinRows(appId, sizes, positions, homeMaxRows)
                 if (firstFree == null) {
-                    Toast.makeText(context, "Home screen is full. Remove a tile first.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "The home screen is full. Remove a tile first.", Toast.LENGTH_SHORT).show()
                 } else {
                     pins.add(app.packageName)
                     val order = prefs.getString("tile_order", null)?.split(",")?.filter { it in homeIds }.orEmpty().ifEmpty { homeIds } + appId
@@ -361,6 +346,8 @@ fun LauncherApp(repository: AppRepository) {
                         .putString("tile_order", order.joinToString(","))
                     positions.forEach { (key, pos) -> edit.putString("position_$key", "${pos.x},${pos.y}") }
                     edit.apply()
+                    // Refresh the tile list as well when the home screen is visible.
+                    HomeTileRefreshSignal.requestRefresh()
                     Toast.makeText(context, "App added to the home screen (1×1)", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -373,65 +360,20 @@ fun LauncherApp(repository: AppRepository) {
                 progress = toolsRailProgress,
                 onDismiss = { toolsRailOpen = false; toolsRailSettleToken += 1 },
                 onLaunch = { app ->
-                    context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
+                    context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> context.launchSafely(intent) }
                     toolsRailOpen = false
                     toolsRailSettleToken += 1
+                },
+                onOpenSettings = {
+                    toolsRailOpen = false
+                    toolsRailSettleToken += 1
+                    drawer = true
+                    metroSettings = true
+                    settleToken += 1
                 }
             )
         }
-        if (showSearchOverlay) WebSearchOverlay(onDismiss = { showSearchOverlay = false })
-
-        if (!drawer && !isSquaremeDefaultHome && !defaultHomePromptDismissed) {
-            Column(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xE6202633))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
-                    .padding(14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0878C9)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("⌂", color = Color.White, fontSize = 23.sp)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Make Squareme your default launcher", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(3.dp))
-                        Text("Set it as your home app for the full launcher experience.", color = Color(0xFFD0D5DE), fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Later",
-                        color = Color(0xFFB8C2D1),
-                        fontSize = 13.sp,
-                        modifier = Modifier.clickable {
-                            defaultHomePromptDismissed = true
-                            launcherPrefs.edit().putBoolean("default_home_prompt_dismissed", true).apply()
-                        }.padding(horizontal = 14.dp, vertical = 9.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF0878C9))
-                            .clickable {
-                                runCatching {
-                                    context.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
-                    ) {
-                        Text("Set as default", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
+        if (showSearchOverlay) WebSearchOverlay(apps = apps, onDismiss = { showSearchOverlay = false })
     }
     }
 }

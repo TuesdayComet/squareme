@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,25 +39,39 @@ internal val overlayColorOptions = listOf(
 
 internal enum class UiMode { Classic, Modern }
 
+internal data class BuiltInWallpaper(val key: String, val title: String, val assetName: String)
+
+internal val builtInWallpapers = listOf(
+    BuiltInWallpaper("ocean_blue", "Ocean Blue", "Ocean_Blue.webp"),
+    BuiltInWallpaper("emerald_forest", "Emerald Forest", "Emerald_Forest.webp"),
+    BuiltInWallpaper("cosmic_violet", "Cosmic Violet", "Cosmic_Violet.webp"),
+    BuiltInWallpaper("sunset_glow", "Sunset Glow", "Sunset_Glow.webp"),
+    BuiltInWallpaper("sakura_dream", "Sakura Dream", "Sakura_Dream.webp")
+)
+
 private fun readMode(prefs: SharedPreferences): UiMode {
     val saved = prefs.getString("ui_mode", null)
     return if (saved == "modern" || saved == "win10") UiMode.Modern else UiMode.Classic
 }
 
-/** Appearance mode (Classic / Modern), tile opacity, and the Modern mode wallpaper. */
+/** Interface mode (Classic / Modern), tile transparency, and the wallpaper used in Modern mode. */
 internal class AppearanceState(private val prefs: SharedPreferences) {
     var mode by mutableStateOf(readMode(prefs))
         private set
-    /** 0 = fully opaque; 0.3 = 30% transparent. Applied only in Modern mode. */
+    /** 0 = fully opaque, 0.3 = 30% transparent. Applied only in Modern mode. */
     var tileTransparency by mutableStateOf(prefs.getFloat("tile_transparency", DEFAULT_TILE_TRANSPARENCY).coerceIn(0f, MAX_TILE_TRANSPARENCY))
         private set
     /** Loaded only in Modern mode; always null in Classic mode. */
     var photo by mutableStateOf<ImageBitmap?>(null)
     var photoVersion by mutableStateOf(0)
         private set
+    var wallpaperKey by mutableStateOf(
+        prefs.getString("builtin_wallpaper_key", "ocean_blue") ?: "ocean_blue"
+    )
+        private set
     var overlayColor by mutableStateOf(Color(prefs.getInt("modern_overlay_color", Color(0xFF000000).toArgb())))
         private set
-    var overlayOpacity by mutableStateOf(prefs.getFloat("modern_overlay_opacity", 0.60f).coerceIn(0f, 0.85f))
+    var overlayOpacity by mutableStateOf(prefs.getFloat("modern_overlay_opacity", 0f).coerceIn(0f, 0.85f))
         private set
 
     val isModern: Boolean get() = mode == UiMode.Modern
@@ -76,6 +89,13 @@ internal class AppearanceState(private val prefs: SharedPreferences) {
 
     fun reloadPhoto() { photoVersion += 1 }
 
+    fun selectBuiltInWallpaper(key: String) {
+        if (builtInWallpapers.none { it.key == key }) return
+        wallpaperKey = key
+        prefs.edit().putString("builtin_wallpaper_key", key).apply()
+        reloadPhoto()
+    }
+
     fun updateOverlayColor(color: Color) {
         overlayColor = color
         prefs.edit().putInt("modern_overlay_color", color.toArgb()).apply()
@@ -92,32 +112,51 @@ internal val LocalAppearance = staticCompositionLocalOf<AppearanceState> { error
 private val modernDefaultBackdrop = Brush.verticalGradient(listOf(Color(0xFF0B1F44), Color(0xFF14509A), Color(0xFF1C8BD6)))
 
 /**
- * Classic mode: a solid black background.
- * Modern mode: the selected photo (or the default blue gradient) darkened by [dim].
+ * In Classic mode: a solid black background.
+ * In Modern mode: the selected photo (or the default blue gradient if none is selected), dimmed by [dim].
  */
 @Composable
-internal fun Modifier.launcherBackdrop(dim: Float, parallax: () -> Float = { 0f }, includeOverlay: Boolean = false, drawPhoto: Boolean = true): Modifier {
+internal fun Modifier.launcherBackdrop(
+    dim: Float,
+    parallax: () -> Float = { 0f },
+    includeOverlay: Boolean = false,
+    drawPhoto: Boolean = true,
+    panoramic: Boolean = true
+): Modifier {
     val appearance = LocalAppearance.current
     if (!appearance.isModern) return background(ink)
     val photo = appearance.photo
     return clipToBounds().drawBehind {
         if (photo != null && drawPhoto) {
-            // One shared panorama spans both launcher pages. At progress 0 the
-            // home page shows the left half; at progress 1 the drawer shows right.
-            val progress = parallax().coerceIn(0f, 1f)
-            val targetWidth = size.width * 2f
-            val targetHeight = size.height
-            val scale = max(targetWidth / photo.width, targetHeight / photo.height)
-            val w = (photo.width * scale).roundToInt()
-            val h = (photo.height * scale).roundToInt()
-            val excess = (w - size.width).coerceAtLeast(0f)
-            drawImage(
-                photo,
-                srcSize = IntSize(photo.width, photo.height),
-                dstOffset = IntOffset((-excess * progress).roundToInt(), ((size.height - h) / 2f).roundToInt()),
-                dstSize = IntSize(w, h),
-                filterQuality = FilterQuality.Medium
-            )
+            if (panoramic) {
+                // One shared panorama spans both launcher pages. At progress 0 the
+                // home page shows the left half; at progress 1 the drawer shows right.
+                val progress = parallax().coerceIn(0f, 1f)
+                val targetWidth = size.width * 2f
+                val targetHeight = size.height
+                val scale = max(targetWidth / photo.width, targetHeight / photo.height)
+                val w = (photo.width * scale).roundToInt()
+                val h = (photo.height * scale).roundToInt()
+                val excess = (w - size.width).coerceAtLeast(0f)
+                drawImage(
+                    photo,
+                    srcSize = IntSize(photo.width, photo.height),
+                    dstOffset = IntOffset((-excess * progress).roundToInt(), ((size.height - h) / 2f).roundToInt()),
+                    dstSize = IntSize(w, h),
+                    filterQuality = FilterQuality.Medium
+                )
+            } else {
+                val scale = max(size.width / photo.width, size.height / photo.height)
+                val w = (photo.width * scale).roundToInt()
+                val h = (photo.height * scale).roundToInt()
+                drawImage(
+                    photo,
+                    srcSize = IntSize(photo.width, photo.height),
+                    dstOffset = IntOffset(((size.width - w) / 2f).roundToInt(), ((size.height - h) / 2f).roundToInt()),
+                    dstSize = IntSize(w, h),
+                    filterQuality = FilterQuality.Medium
+                )
+            }
         } else if (photo == null && drawPhoto) {
             drawRect(modernDefaultBackdrop)
         }
@@ -220,22 +259,53 @@ internal object LauncherPhoto {
         file(context).delete()
     }
 
-    /** Loads a copy sized for the screen without allocating unnecessarily large bitmaps. */
-    suspend fun load(context: Context): ImageBitmap? = withContext(Dispatchers.IO) {
-        val f = file(context)
-        if (!f.exists()) return@withContext null
+    /** Loads a copy sized for the screen to avoid unnecessary memory use. */
+    fun hasCustomPhoto(context: Context): Boolean = file(context).exists()
+
+    suspend fun load(context: Context, wallpaperKey: String): ImageBitmap? = withContext(Dispatchers.IO) {
         runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.path, bounds)
+            val custom = file(context)
             val metrics = context.resources.displayMetrics
             val target = max(metrics.widthPixels, metrics.heightPixels)
-            val sample = calculateSampleSize(bounds.outWidth, bounds.outHeight, target)
-            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+            if (custom.exists()) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(custom.path, bounds)
+                val sample = calculateSampleSize(bounds.outWidth, bounds.outHeight, target)
+                BitmapFactory.decodeFile(custom.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+            } else {
+                val preset = builtInWallpapers.firstOrNull { it.key == wallpaperKey } ?: builtInWallpapers.first()
+                val assetPath = "wallpapers/${preset.assetName}"
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.assets.open(assetPath).use { input ->
+                    BitmapFactory.decodeStream(input, null, bounds)
+                }
+                val sample = calculateSampleSize(bounds.outWidth, bounds.outHeight, target)
+                val decoded = context.assets.open(assetPath).use { input ->
+                    BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                    })
+                }
+                decoded?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
+
+    suspend fun loadThumbnail(context: Context, assetName: String, maxEdge: Int = 480): ImageBitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val assetPath = "wallpapers/$assetName"
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.assets.open(assetPath).use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            val sample = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
+            context.assets.open(assetPath).use { input ->
+                BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }?.asImageBitmap()
         }.getOrNull()
     }
 
     private fun rotateByExif(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
-        if (Build.VERSION.SDK_INT < 24) return bitmap
         val orientation = context.contentResolver.openInputStream(uri)?.use {
             android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
         } ?: android.media.ExifInterface.ORIENTATION_NORMAL

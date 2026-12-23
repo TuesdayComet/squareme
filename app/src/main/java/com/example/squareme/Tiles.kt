@@ -124,9 +124,6 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
                 var distance = Offset.Zero
                 fun clampCenter(candidate: Offset): Offset {
                     if (dragBounds.width <= 0f || dragBounds.height <= 0f) return candidate
-                    // Clamp using the tile's actual layout size. Applying the visual
-                    // press/hover scale here makes a full-width 6x3 tile wider than
-                    // the grid, forcing the fallback center position on every drag.
                     val tileWidth = with(density) { width.toPx() }
                     val tileHeight = with(density) { height.toPx() }
                     val halfWidth = tileWidth / 2f
@@ -142,7 +139,7 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
                 try { while (true) {
                     val elapsed = SystemClock.uptimeMillis() - down.uptimeMillis
                     val event = if (dragged) awaitPointerEvent() else {
-                        val waitUntil = if (!armed) 500L else 1_500L
+                        val waitUntil = if (!armed) 450L else 900L
                         withTimeoutOrNull((waitUntil - elapsed).coerceAtLeast(1L)) { awaitPointerEvent() }
                     }
                     if (event == null) {
@@ -151,6 +148,7 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
                             armed = true
                             armedVisual = true
                             armPosition = lastPosition
+                            onTileDrag(true)
                         } else {
                             onLongPress()
                             menuOpened = true
@@ -169,12 +167,13 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
                         break
                     }
                     val eventElapsed = SystemClock.uptimeMillis() - down.uptimeMillis
-                    if (!armed && eventElapsed >= 500L) {
+                    if (!armed && eventElapsed >= 450L) {
                         armed = true
                         armedVisual = true
                         armPosition = lastPosition
+                        onTileDrag(true)
                     }
-                    if (armed && !dragged && eventElapsed >= 1_500L) {
+                    if (armed && !dragged && eventElapsed >= 900L) {
                         onLongPress()
                         menuOpened = true
                         break
@@ -187,7 +186,6 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
                         dragged = true
                         distance = change.position - armPosition
                         dragStartedNow = true
-                        onTileDrag(true)
                     }
                     if (dragged) {
                         if (!dragStartedNow) distance += change.position - change.previousPosition
@@ -315,12 +313,12 @@ internal fun WeatherClockTile(
 
 
 @Composable
-internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, providerName: String, tileBackground: TileBackgroundOption, transparentBackground: Boolean, modifier: Modifier = Modifier, onEnableAccess: () -> Unit, onOpenMusicProvider: () -> Unit) {
+internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackground: TileBackgroundOption, transparentBackground: Boolean, modifier: Modifier = Modifier, onEnableAccess: () -> Unit, onOpenMediaApp: () -> Unit) {
     Row(modifier.clip(RoundedCornerShape(3.dp)).then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))) {
         Box(
             Modifier.weight(1f).fillMaxHeight()
                 .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
-                .clickable(onClick = onOpenMusicProvider),
+                .clickable(onClick = if (!hasAccess) onEnableAccess else onOpenMediaApp),
             contentAlignment = Alignment.Center
         ) {
             if (snapshot.artwork != null) {
@@ -331,15 +329,25 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, providerName
             val titleSize = (maxHeight.value * 0.15f).coerceIn(10f, 18f).sp
             val artistSize = (maxHeight.value * 0.112f).coerceIn(9f, 14f).sp
             Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (!hasAccess) Modifier.clickable(onClick = onEnableAccess) else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
                 val heading = when {
                     !hasAccess -> "Media access required"
-                    !snapshot.hasSession -> "No music playing"
+                    !snapshot.hasSession -> "Nothing is playing"
                     else -> snapshot.title.ifBlank { "Unknown track" }
                 }
+                val subtitle = when {
+                    !hasAccess -> "Tap to grant access"
+                    snapshot.artist.isNotBlank() -> snapshot.artist
+                    snapshot.hasSession -> "Media player"
+                    else -> "Tap to open the player"
+                }
                 Text(heading, color = Color.White, fontSize = titleSize, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
-                Text(if (!hasAccess) "Tap to grant access" else snapshot.artist.ifBlank { providerName }, color = Color.White.copy(alpha = 0.78f), fontSize = artistSize, maxLines = 1, softWrap = false,
-                    modifier = if (!hasAccess) Modifier.clickable(onClick = onEnableAccess) else Modifier)
+                Text(subtitle, color = Color.White.copy(alpha = 0.78f), fontSize = artistSize, maxLines = 1, softWrap = false)
             }
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 Text("|◀", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
@@ -363,7 +371,7 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
             val y = if (index < 2) 0.dp else halfH
             Box(Modifier.offset(x = x, y = y).width(halfW).height(halfH).background(tileBackground.brush), contentAlignment = Alignment.Center) {
                 packageName?.let { name -> apps.firstOrNull { it.packageName == name }?.let { app ->
-                    val icon = remember(app.packageName) { app.icon.toBitmap(64, 64).asImageBitmap() }
+                    val icon = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
                     androidx.compose.foundation.Image(icon, contentDescription = null, modifier = Modifier.size(iconSize))
                     NotificationBadge(notificationCounts[app.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(2.dp))
                 } }

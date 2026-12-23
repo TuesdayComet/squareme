@@ -25,14 +25,11 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-
-private fun clampCropCenter(value: Float, minCenter: Float): Float {
-    val maxCenter = 1f - minCenter
-    return if (minCenter <= maxCenter) {
-        value.coerceIn(minCenter, maxCenter)
-    } else {
-        0.5f
-    }
+/** Keeps crop centers valid even when floating-point rounding inverts a nearly equal range. */
+private fun safeCropCenter(value: Float, halfExtent: Float): Float {
+    val lower = halfExtent.coerceIn(0f, 0.5f)
+    val upper = 1f - lower
+    return if (lower <= upper) value.coerceIn(lower, upper) else 0.5f
 }
 
 /** Lets the user position a two-screen-wide wallpaper crop before saving it. */
@@ -55,16 +52,16 @@ internal fun WallpaperCropDialog(
         if (bitmap == null) loadFailed = true
     }
     // Calling Bitmap.recycle() before BitmapPainter finishes drawing can cause Compose
-    // to crash when it tries to draw the same image again. We release the reference
-    // and let Android/the garbage collector manage the bitmap memory.
+    // to crash when it tries to draw the same image again. We keep the reference;
+    // memory cleanup is left to Android/the garbage collector.
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF202020),
-        title = { Text("Set panoramic wallpaper", color = Color.White) },
+        title = { Text("Adjust panoramic wallpaper", color = Color.White) },
         text = {
             Column {
-                Text("Drag the frame to choose the area shown across the home and apps screens.", color = Color.LightGray)
+                Text("Drag the frame to choose the area shown across the home screen and app drawer.", color = Color.LightGray)
                 Spacer(Modifier.height(14.dp))
                 val image = bitmap
                 if (image != null) {
@@ -83,8 +80,8 @@ internal fun WallpaperCropDialog(
                         val frameH = frameW / cropAspect
                         val minCx = (frameW / 2f) / displayW
                         val minCy = (frameH / 2f) / displayH
-                        val cx = clampCropCenter(centerX, minCx)
-                        val cy = clampCropCenter(centerY, minCy)
+                        val cx = safeCropCenter(centerX, minCx)
+                        val cy = safeCropCenter(centerY, minCy)
                         LaunchedEffect(minCx, minCy) {
                             centerX = cx
                             centerY = cy
@@ -99,8 +96,8 @@ internal fun WallpaperCropDialog(
                                 Modifier.fillMaxSize().pointerInput(displayW, displayH, frameW, frameH) {
                                     detectDragGestures { change, drag ->
                                         change.consume()
-                                        centerX = clampCropCenter(centerX + drag.x / displayW, minCx)
-                                        centerY = clampCropCenter(centerY + drag.y / displayH, minCy)
+                                        centerX = safeCropCenter(centerX + drag.x / displayW, minCx)
+                                        centerY = safeCropCenter(centerY + drag.y / displayH, minCy)
                                     }
                                 }
                             ) {
@@ -126,9 +123,9 @@ internal fun WallpaperCropDialog(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("The selected area will span both screens seamlessly.", color = Color.Gray)
+                    Text("The selected area will be displayed seamlessly across both screens.", color = Color.Gray)
                 } else if (loadFailed) {
-                    Text("Could not open photo. Try choosing another image.", color = Color.White)
+                    Text("Unable to open the photo. Try selecting another one.", color = Color.White)
                 } else {
                     Text("Loading photo…", color = Color.White)
                 }
@@ -143,10 +140,10 @@ internal fun WallpaperCropDialog(
                 val frameH = frameW / cropAspect
                 val minCx = frameW / (2f * iw)
                 val minCy = frameH / (2f * ih)
-                val cx = clampCropCenter(centerX, minCx)
-                val cy = clampCropCenter(centerY, minCy)
+                val cx = safeCropCenter(centerX, minCx)
+                val cy = safeCropCenter(centerY, minCy)
                 onConfirm(cx - minCx, cy - minCy, cx + minCx, cy + minCy)
-            }, enabled = bitmap != null) { Text("Kullan") }
+            }, enabled = bitmap != null) { Text("Use") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

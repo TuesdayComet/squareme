@@ -85,8 +85,8 @@ import kotlin.math.roundToInt
 internal data class TilePosition(val x: Int, val y: Int)
 
 internal fun tileUnits(id: String, sizes: Map<String, String>): Pair<Int, Int> {
-    val parts = (sizes[id] ?: "2x2").split('x')
-    return (parts.getOrNull(0)?.toIntOrNull() ?: 2).coerceIn(1, 6) to (parts.getOrNull(1)?.toIntOrNull() ?: 2).coerceAtLeast(1)
+    val parts = (sizes[id] ?: "1x1").split('x')
+    return (parts.getOrNull(0)?.toIntOrNull() ?: 1).coerceIn(1, 6) to (parts.getOrNull(1)?.toIntOrNull() ?: 1).coerceAtLeast(1)
 }
 
 internal fun overlaps(a: TilePosition, aSize: Pair<Int, Int>, b: TilePosition, bSize: Pair<Int, Int>): Boolean =

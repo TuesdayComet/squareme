@@ -68,7 +68,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -215,7 +214,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                         val height = cell * high + gap * (high - 1)
                         val appIconSize = minOf(width, height) * 0.42f
                         val pos = positions[id] ?: TilePosition(0, 0)
-                        val icon = remember(app.packageName) { app.icon.toBitmap(96, 96).asImageBitmap() }
+                        val icon = remember(app.packageName, app.icon) { app.icon.toBitmap(96, 96).asImageBitmap() }
                         Box(Modifier.offset(step * pos.x, step * pos.y)) {
                             DragReorderTile(id, width, height, onTileDrag = {}, onClick = { onLaunch(app) }, onLongPress = { menuTarget = id }, onDrop = { target ->
                                 val x = ((target.x - origin.value.x - with(density) { width.toPx() } / 2f) / unitPx).roundToInt().coerceIn(0, 6 - wide)
@@ -243,13 +242,13 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                         menuTarget = null
                                     })
                                 }
-                                DropdownMenuItem(text = { Text("↗  Move to home screen") }, onClick = { onMoveToHome(app); menuTarget = null })
+                                DropdownMenuItem(text = { Text("↗  Move to Home") }, onClick = { onMoveToHome(app); menuTarget = null })
                                 DropdownMenuItem(text = { Text("ⓘ  App info") }, onClick = {
-                                    context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")))
+                                    context.launchSafely(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")), "Unable to open app info")
                                     menuTarget = null
                                 })
                                 DropdownMenuItem(text = { Text("⊖  Uninstall app") }, onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
+                                    context.launchSafely(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")), "Unable to open the uninstall screen")
                                     menuTarget = null
                                 })
                             }

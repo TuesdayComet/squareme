@@ -2,9 +2,11 @@ package com.example.squareme
 
 import android.content.Intent
 import android.net.Uri
+import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -24,7 +26,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +38,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,12 +70,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -91,24 +99,27 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun MetroSettingsScreen(
+    apps: List<LaunchableApp>,
     onBack: () -> Unit,
     onBackgroundSelected: (TileBackgroundOption) -> Unit,
     weatherLocation: String,
     weatherTemperature: String,
     weatherBackgroundMode: String,
-    musicBackgroundMode: String,
+    clockWidgetEnabled: Boolean,
+    musicWidgetEnabled: Boolean,
     onWeatherLocationSelected: (WeatherPlace) -> Unit,
     onWeatherBackgroundChanged: (String) -> Unit,
-    onMusicBackgroundChanged: (String) -> Unit
+    onClockWidgetChanged: (Boolean) -> Unit,
+    onMusicWidgetChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     val mediaAccess by MediaPlaybackStore.accessEnabled.collectAsState()
+    LaunchedEffect(Unit) {
+        MediaPlaybackStore.refreshAccess(context)
+    }
     var selectedBackgroundKey by remember { mutableStateOf(initialTileBackground(prefs).key) }
     var useLawnicons by remember { mutableStateOf(prefs.getBoolean("use_lawnicons", true)) }
-    var clockWidgetEnabled by remember { mutableStateOf(prefs.getBoolean("clock_widget_enabled", true)) }
-    var musicTileEnabled by remember { mutableStateOf(prefs.getBoolean("music_tile_enabled", true)) }
-    var musicProvider by remember { mutableStateOf(prefs.getString("music_provider", "youtube_music") ?: "youtube_music") }
     var showIconPackPicker by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var locationDraft by remember(weatherLocation) { mutableStateOf(weatherLocation) }
@@ -137,9 +148,60 @@ internal fun MetroSettingsScreen(
     val gradientOptions = remember { tileBackgroundOptions.filter { it.colors.size > 1 } }
     val appearance = LocalAppearance.current
     val scope = rememberCoroutineScope()
+    var hasCustomPhoto by remember { mutableStateOf(false) }
+    LaunchedEffect(appearance.photoVersion) {
+        hasCustomPhoto = withContext(Dispatchers.IO) { LauncherPhoto.hasCustomPhoto(context) }
+    }
     var pendingWallpaperUri by remember { mutableStateOf<Uri?>(null) }
+    var showWallpaperPicker by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) pendingWallpaperUri = uri
+    }
+    if (showWallpaperPicker) {
+        Dialog(onDismissRequest = { showWallpaperPicker = false }) {
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF17191F), RoundedCornerShape(18.dp)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Choose a photo", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Medium)
+                Text("Choose a Squareme wallpaper or a photo from your gallery.", color = Color.LightGray, fontSize = 13.sp)
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().height(300.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(builtInWallpapers.size) { index ->
+                        val wallpaper = builtInWallpapers[index]
+                        val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = wallpaper.assetName) {
+                            value = LauncherPhoto.loadThumbnail(context, wallpaper.assetName)
+                        }
+                        val active = !hasCustomPhoto && appearance.wallpaperKey == wallpaper.key
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF252A34))
+                                .border(if (active) 2.dp else 1.dp, if (active) Color(0xFF55B9FF) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    LauncherPhoto.remove(context)
+                                    hasCustomPhoto = false
+                                    appearance.selectBuiltInWallpaper(wallpaper.key)
+                                    showWallpaperPicker = false
+                                }.padding(6.dp)
+                        ) {
+                            val previewBitmap = bitmap
+                            if (previewBitmap != null) Image(previewBitmap, contentDescription = wallpaper.title, modifier = Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            else Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1C2028)))
+                            Text(wallpaper.title, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, start = 3.dp, bottom = 3.dp))
+                            if (active) Text("SELECTED", color = Color(0xFF55B9FF), fontSize = 10.sp, modifier = Modifier.padding(start = 3.dp, bottom = 2.dp))
+                        }
+                    }
+                }
+                SettingsOption("Choose from gallery", "Choose your own photo", "▤", accent = selected.brush) {
+                    showWallpaperPicker = false
+                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                TextButton(onClick = { showWallpaperPicker = false }, modifier = Modifier.align(Alignment.End)) { Text("Close", color = Color.White) }
+            }
+        }
     }
     pendingWallpaperUri?.let { uri ->
         WallpaperCropDialog(
@@ -150,7 +212,7 @@ internal fun MetroSettingsScreen(
                 scope.launch {
                     val ok = LauncherPhoto.importCropped(context, uri, left, top, right, bottom)
                     if (ok) appearance.reloadPhoto()
-                    else Toast.makeText(context, "Could not load photo", Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(context, "Unable to load photo", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -165,10 +227,21 @@ internal fun MetroSettingsScreen(
     }
 
     val accent = selected.colors.first()
-    val tabs = listOf("Appearance", "Tiles", "General", "About")
+    val tabs = listOf("appearance", "tiles", "tools", "general", "about")
     var tab by remember { mutableStateOf(0) }
     val pageScroll = rememberScrollState()
     LaunchedEffect(tab) { pageScroll.scrollTo(0) }
+    val toolsVersion by SystemToolsSignal.version.collectAsState()
+    val railTools = remember(apps, toolsVersion) { resolveSystemTools(apps, prefs) }
+    val searchConfigVersion by SearchConfigSignal.version.collectAsState()
+    val customizationVersion by AppCustomizationSignal.version.collectAsState()
+    val enabledBuiltIns = remember(prefs, searchConfigVersion) { readEnabledBuiltInProviders(prefs) }
+    val customEngines = remember(prefs, searchConfigVersion) { readCustomSearchEngines(prefs) }
+    val hiddenApps = remember(prefs, customizationVersion) { readHiddenApps(prefs) }
+    val flashlightEnabled = remember(prefs, toolsVersion) { isFlashlightShortcutEnabled(prefs) }
+    var showToolPicker by remember { mutableStateOf(false) }
+    var showCustomEngineDialog by remember { mutableStateOf(false) }
+    var showHiddenAppsDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().launcherBackdrop(0.78f, drawPhoto = false).padding(top = 28.dp)) {
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -181,13 +254,13 @@ internal fun MetroSettingsScreen(
         }
         Spacer(Modifier.height(10.dp))
 
-        // Keep the preview visible on the Appearance and Tiles tabs so changes can be seen immediately.
+        // Fixed preview: lets users see changes immediately on the Appearance and Tiles tabs.
         if (tab <= 1) {
-            Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().launcherBackdrop(0.30f, includeOverlay = true).padding(10.dp)) {
+            Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().launcherBackdrop(0.30f, includeOverlay = true, panoramic = false).padding(10.dp)) {
                 Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.weight(2f).fillMaxHeight().background(tileLook.brush)) {
                         Text(selected.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.align(Alignment.TopStart).padding(10.dp))
-                        Text("preview", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+                        Text("Preview", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(2) {
@@ -201,7 +274,7 @@ internal fun MetroSettingsScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        // Tab headers (pivot).
+        // Tab labels (pivot).
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(22.dp),
@@ -209,9 +282,9 @@ internal fun MetroSettingsScreen(
         ) {
             tabs.forEachIndexed { index, label ->
                 val active = index == tab
-                Column(Modifier.clickable { tab = index }) {
-                    Text(label, color = if (active) Color.White else Color(0xFF7C7C7C), fontSize = 26.sp, fontWeight = FontWeight.Light)
-                    Box(Modifier.padding(top = 2.dp).fillMaxWidth().height(3.dp).background(if (active) accent else Color.Transparent))
+                Column(Modifier.width(IntrinsicSize.Max).clickable { tab = index }) {
+                    Text(label, color = if (active) Color.White else Color(0xFF7C7C7C), fontSize = 26.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).background(if (active) accent else Color.Transparent))
                 }
             }
         }
@@ -222,25 +295,30 @@ internal fun MetroSettingsScreen(
                     SettingsSectionTitle("Interface")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         ModeCard("Classic", "Black background with solid-color tiles", appearance.mode == UiMode.Classic, selected.brush, Modifier.weight(1f)) { appearance.changeMode(UiMode.Classic) }
-                        ModeCard("Modern", "Photo background with transparent tiles", appearance.mode == UiMode.Modern, selected.brush, Modifier.weight(1f)) { appearance.changeMode(UiMode.Modern) }
+                        ModeCard("Modern", "Photo background with translucent tiles", appearance.mode == UiMode.Modern, selected.brush, Modifier.weight(1f)) { appearance.changeMode(UiMode.Modern) }
                     }
-                    // Wallpaper, overlay, and opacity settings are available only in Modern mode.
+                    // Wallpaper, overlay, and transparency settings are available only in Modern mode.
                     if (appearance.isModern) {
-                        SettingsSectionTitle("Background")
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            SettingsOption("Wallpaper photo", if (appearance.photo != null) "Tap to change" else "Choose a photo from your gallery", "▤", accent = selected.brush) {
-                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }
-                            if (appearance.photo != null) {
-                                SettingsOption("Remove photo", "Restore default background", "✕", accent = selected.brush) {
-                                    LauncherPhoto.remove(context)
-                                    appearance.reloadPhoto()
-                                }
+                        SettingsSectionTitle("Wallpaper")
+                        SettingsOption(
+                            "Choose a photo",
+                            when {
+                                hasCustomPhoto -> "Using a custom photo"
+                                else -> builtInWallpapers.firstOrNull { it.key == appearance.wallpaperKey }?.title ?: "Ocean Blue"
+                            },
+                            "▧",
+                            accent = selected.brush
+                        ) { showWallpaperPicker = true }
+                        if (hasCustomPhoto) {
+                            SettingsOption("Remove custom photo", "Return to the selected built-in wallpaper", "✕", accent = selected.brush) {
+                                LauncherPhoto.remove(context)
+                                hasCustomPhoto = false
+                                appearance.reloadPhoto()
                             }
                         }
 
-                        SettingsSectionTitle("Background overlay")
-                        SettingsHint("Choose the color and opacity of the overlay above the photo.")
+                        SettingsSectionTitle("Wallpaper overlay")
+                        SettingsHint("Choose the color and opacity of the overlay placed above the wallpaper.")
                         SwatchGrid(
                             items = overlayColorOptions,
                             brushOf = { Brush.linearGradient(listOf(it, it)) },
@@ -251,174 +329,295 @@ internal fun MetroSettingsScreen(
                         SliderRow("Overlay opacity", appearance.overlayOpacity, 0.85f, accent) { v, persist ->
                             appearance.setOverlayOpacity(v, persist = persist)
                         }
-                        SettingsHint("Increasing opacity makes the wallpaper less visible.")
+                        SettingsHint("Increasing the opacity makes the wallpaper less visible.")
 
                         SettingsSectionTitle("Tile transparency")
-                        SliderRow("Tile transparency", appearance.tileTransparency, MAX_TILE_TRANSPARENCY, accent) { v, persist ->
+                        SliderRow("Transparency", appearance.tileTransparency, MAX_TILE_TRANSPARENCY, accent) { v, persist ->
                             appearance.setTileTransparency(v, persist = persist)
                         }
-                        SettingsHint("Only tile backgrounds become transparent; icons and labels remain clear.")
+                        SettingsHint("Only tile backgrounds become transparent; icons and text remain clear.")
                     }
                 }
 
                 1 -> {
-                    // Compact clock switch: a single square, with no adjacent label.
-                    SettingsSectionTitle("Clock Widget")
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(28.dp)
-                                .border(2.dp, if (clockWidgetEnabled) accent else Color.Gray, RoundedCornerShape(2.dp))
-                                .background(if (clockWidgetEnabled) accent else Color.Transparent, RoundedCornerShape(2.dp))
-                                .clickable {
-                                    clockWidgetEnabled = !clockWidgetEnabled
-                                    prefs.edit().putBoolean("clock_widget_enabled", clockWidgetEnabled).apply()
-                                    TileConfigSignal.request()
+                    SettingsSectionTitle("Tile color")
+                    SettingsHint("The selected color is used for tile backgrounds, icons, and highlights on this screen.")
+                    ColorGroup("Solid colors", solidOptions, selectedBackgroundKey, onSelectColor)
+                    Spacer(Modifier.height(12.dp))
+                    ColorGroup("Gradients", gradientOptions, selectedBackgroundKey, onSelectColor)
+
+                    SettingsSectionTitle("Clock widget")
+                    SettingsToggle("Clock & Weather Widget", "Show the time, date, and weather on the home screen", clockWidgetEnabled, selected.brush) { on ->
+                        prefs.edit().putBoolean("clock_widget_enabled", on).apply()
+                        onClockWidgetChanged(on)
+                    }
+                    if (clockWidgetEnabled) {
+                        Spacer(Modifier.height(12.dp))
+                        SettingsHint("Search for a city or area and select it from the list to show its weather.")
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("City / area", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                        Box(Modifier.fillMaxWidth()) {
+                            BasicTextField(
+                                value = locationDraft,
+                                onValueChange = {
+                                    locationDraft = it
+                                    locationMenuExpanded = true
                                 },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (clockWidgetEnabled) Text("✓", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        }
-                        if (clockWidgetEnabled) {
-                            Spacer(Modifier.width(12.dp))
-                            Box(Modifier.weight(1f)) {
-                                BasicTextField(
-                                    value = locationDraft,
-                                    onValueChange = { locationDraft = it; locationMenuExpanded = true },
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
-                                    cursorBrush = Brush.linearGradient(listOf(Color.White, Color.White)),
-                                    decorationBox = { inner ->
-                                        Box(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 14.dp)) {
-                                            if (locationDraft.isBlank()) Text("Search city or district", color = Color.Gray, fontSize = 14.sp)
-                                            inner()
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.15f))
-                                )
-                                DropdownMenu(
-                                    expanded = locationMenuExpanded && locationResults.isNotEmpty(),
-                                    onDismissRequest = { locationMenuExpanded = false },
-                                    modifier = Modifier.fillMaxWidth(0.92f).background(Color(0xFF252525))
-                                ) {
-                                    locationResults.forEach { place ->
-                                        DropdownMenuItem(text = {
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
+                                cursorBrush = Brush.linearGradient(listOf(Color.White, Color.White)),
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(surfaceColor())
+                                    .border(1.dp, Color.White.copy(alpha = 0.15f))
+                                    .padding(horizontal = 12.dp, vertical = 13.dp)
+                            )
+                            DropdownMenu(
+                                expanded = locationMenuExpanded && locationResults.isNotEmpty(),
+                                onDismissRequest = { locationMenuExpanded = false },
+                                modifier = Modifier.fillMaxWidth(0.92f).background(Color(0xFF252525))
+                            ) {
+                                locationResults.forEach { place ->
+                                    DropdownMenuItem(
+                                        text = {
                                             Column {
                                                 Text(place.name, color = Color.White, fontSize = 15.sp)
                                                 val subtitle = listOf(place.admin1, place.country).filter { it.isNotBlank() }.distinct().joinToString(", ")
                                                 if (subtitle.isNotBlank()) Text(subtitle, color = Color.LightGray, fontSize = 11.sp)
                                             }
-                                        }, onClick = {
+                                        },
+                                        onClick = {
                                             locationDraft = place.name
                                             locationMenuExpanded = false
                                             locationResults = emptyList()
-                                            prefs.edit().putString("weather_location", place.name).putString("weather_latitude", place.latitude.toString()).putString("weather_longitude", place.longitude.toString()).apply()
+                                            prefs.edit()
+                                                .putString("weather_location", place.name)
+                                                .putString("weather_latitude", place.latitude.toString())
+                                                .putString("weather_longitude", place.longitude.toString())
+                                                .apply()
                                             onWeatherLocationSelected(place)
-                                        })
-                                    }
+                                        }
+                                    )
                                 }
                             }
                         }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            when {
+                                locationSearchLoading -> "Searching for locations…"
+                                locationDraft.trim().length >= 2 && locationDraft.trim() != weatherLocation && locationResults.isEmpty() -> "No matching locations found."
+                                else -> "Selected location: $weatherLocation"
+                            },
+                            color = Color.Gray,
+                            fontSize = 12.sp
+                        )
                     }
-                    if (clockWidgetEnabled) {
-                        Text(when {
-                            locationSearchLoading -> "Searching locations…"
-                            locationDraft.trim().length >= 2 && locationDraft.trim() != weatherLocation && locationResults.isEmpty() -> "No matching locations found."
-                            else -> "Selected location: $weatherLocation"
-                        }, color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconPackChoice("System Color", "", weatherBackgroundMode == "system", selected.brush, Modifier.weight(1f)) {
+                        Spacer(Modifier.height(14.dp))
+                        Text("Tile background", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconPackChoice("Theme color", "Use the selected tile color", weatherBackgroundMode == "system", selected.brush) {
                                 prefs.edit().putString("weather_background_mode", "system").apply()
                                 onWeatherBackgroundChanged("system")
                             }
-                            IconPackChoice("Transparent", "", weatherBackgroundMode == "transparent", selected.brush, Modifier.weight(1f)) {
+                            IconPackChoice("Transparent", "Remove the tile background", weatherBackgroundMode == "transparent", selected.brush) {
                                 prefs.edit().putString("weather_background_mode", "transparent").apply()
                                 onWeatherBackgroundChanged("transparent")
                             }
                         }
                     }
 
-                    SettingsSectionTitle("Music Tile")
-                    // Styled switch card; the provider selector remains visible when disabled.
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                            .clickable {
-                                musicTileEnabled = !musicTileEnabled
-                                prefs.edit().putBoolean("music_tile_enabled", musicTileEnabled).apply()
-                                TileConfigSignal.request()
-                            }.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Show Music Tile", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text(if (musicTileEnabled) "Visible on the home screen" else "Hidden from the home screen", color = Color.LightGray, fontSize = 12.sp)
-                        }
-                        Box(
-                            Modifier.width(48.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
-                                .background(if (musicTileEnabled) Color(0xFF3DAD79) else Color(0xFF555555)).padding(3.dp),
-                            contentAlignment = if (musicTileEnabled) Alignment.CenterEnd else Alignment.CenterStart
-                        ) {
-                            Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White))
-                        }
+                    SettingsSectionTitle("Music widget")
+                    SettingsToggle("Music Widget", "Show the currently playing track and album artwork", musicWidgetEnabled, selected.brush) { on ->
+                        prefs.edit().putBoolean("music_widget_enabled", on).apply()
+                        onMusicWidgetChanged(on)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconPackChoice("YouTube Music", "", musicProvider == "youtube_music", selected.brush, Modifier.weight(1f)) {
-                            musicProvider = "youtube_music"
-                            prefs.edit().putString("music_provider", musicProvider).apply()
-                            MediaPlaybackStore.requestRefresh()
-                        }
-                        IconPackChoice("Spotify", "", musicProvider == "spotify", selected.brush, Modifier.weight(1f)) {
-                            musicProvider = "spotify"
-                            prefs.edit().putString("music_provider", musicProvider).apply()
-                            MediaPlaybackStore.requestRefresh()
-                        }
-                    }
-
-                    SettingsSectionTitle("Tile Colors")
-                    SettingsHint("The selected color is used for tile backgrounds, icons, and highlights on this screen.")
-                    ColorGroup("Solid colors", solidOptions, selectedBackgroundKey, onSelectColor)
-                    Spacer(Modifier.height(12.dp))
-                    ColorGroup("Gradients", gradientOptions, selectedBackgroundKey, onSelectColor)
+                    SettingsHint("Enable media access from the General tab.")
                 }
 
                 2 -> {
-                    SettingsSectionTitle("General")
+                    SettingsSectionTitle("Quick tools panel")
+                    SettingsHint("Choose and arrange up to $MAX_SYSTEM_TOOLS apps for the panel that opens when you swipe right on the home screen. The Flashlight and Settings tiles are fixed, for a total of 6 tiles.")
+                    if (railTools.isEmpty()) {
+                        Box(
+                            Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(16.dp)
+                        ) {
+                            Text("There are no apps in this panel. Add apps below or restore the defaults.", color = Color.LightGray, fontSize = 14.sp)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            railTools.forEachIndexed { index, app ->
+                                val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
+                                Row(
+                                    Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
+                                        Image(bitmap, contentDescription = app.label, modifier = Modifier.size(26.dp), contentScale = ContentScale.Fit)
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(app.label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Spacer(Modifier.width(6.dp))
+                                    MetroSquareIconButton("▲", enabled = index > 0) {
+                                        val next = railTools.map { it.packageName }.toMutableList()
+                                        val moved = next.removeAt(index)
+                                        next.add(index - 1, moved)
+                                        saveSystemToolsPackages(prefs, next)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    MetroSquareIconButton("▼", enabled = index < railTools.lastIndex) {
+                                        val next = railTools.map { it.packageName }.toMutableList()
+                                        val moved = next.removeAt(index)
+                                        next.add(index + 1, moved)
+                                        saveSystemToolsPackages(prefs, next)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    MetroSquareIconButton("✕", enabled = true, tint = Color(0xFFFF7A7A)) {
+                                        val next = railTools.map { it.packageName }.filterNot { it == app.packageName }
+                                        saveSystemToolsPackages(prefs, next)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    SettingsToggle(
+                        title = "Flashlight shortcut",
+                        summary = "Show a flashlight button in the right-side panel without requesting additional permissions",
+                        checked = flashlightEnabled,
+                        accent = selected.brush
+                    ) { on ->
+                        setFlashlightShortcutEnabled(prefs, on)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
+                            Text("⚙", color = Color.White, fontSize = 20.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Squareme Settings", color = Color.White, fontSize = 16.sp, maxLines = 1)
+                            Text("Fixed · at the bottom", color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SettingsOption(
-                            "Media and notification access",
-                            if (mediaAccess) "Music tile and notification counters enabled" else "Grant access for media information and notification counters",
+                            "Add app",
+                            if (railTools.size >= MAX_SYSTEM_TOOLS) "You can add up to $MAX_SYSTEM_TOOLS apps" else "${railTools.size}/$MAX_SYSTEM_TOOLS apps selected",
+                            "＋", accent = selected.brush
+                        ) {
+                            if (railTools.size >= MAX_SYSTEM_TOOLS) {
+                                Toast.makeText(context, "Remove an app first (maximum $MAX_SYSTEM_TOOLS)", Toast.LENGTH_SHORT).show()
+                            } else {
+                                showToolPicker = true
+                            }
+                        }
+                        SettingsOption(
+                            "Restore defaults",
+                            "Restore the 4 default apps",
+                            "↺", accent = selected.brush
+                        ) {
+                            resetSystemToolsPackages(prefs)
+                            Toast.makeText(context, "Quick tools have been restored to defaults", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+
+                    SettingsSectionTitle("Swipe-up search buttons")
+                    SettingsHint("Only System is enabled by default. Choose which buttons appear on the search screen; your most recently selected provider will be remembered.")
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SearchProvider.optionalProviders.forEach { option ->
+                            SettingsToggle(
+                                title = option.title,
+                                summary = option.summary,
+                                checked = option in enabledBuiltIns,
+                                accent = selected.brush
+                            ) { checked ->
+                                setBuiltInProviderEnabled(prefs, option, checked)
+                            }
+                        }
+                    }
+
+                    SettingsSectionTitle("Custom search engines")
+                    SettingsHint("The search term replaces %s in the search URL. Example: https://www.perplexity.ai/search?q=%s")
+                    if (customEngines.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            customEngines.forEach { engine ->
+                                Row(
+                                    Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier.size(22.dp)
+                                            .then(if (engine.enabled) Modifier.background(selected.brush) else Modifier)
+                                            .border(2.dp, if (engine.enabled) Color.White else Color.Gray)
+                                            .clickable {
+                                                val updated = customEngines.map {
+                                                    if (it.id == engine.id) it.copy(enabled = !it.enabled) else it
+                                                }
+                                                saveCustomSearchEngines(prefs, updated)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (engine.enabled) Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(engine.name, color = Color.White, fontSize = 15.sp, maxLines = 1)
+                                        Text(engine.urlTemplate, color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    MetroSquareIconButton("✕", enabled = true, tint = Color(0xFFFF7A7A)) {
+                                        saveCustomSearchEngines(prefs, customEngines.filterNot { it.id == engine.id })
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    SettingsOption(
+                        "Add custom search engine",
+                        "Add any search URL as a button",
+                        "＋", accent = selected.brush
+                    ) {
+                        showCustomEngineDialog = true
+                    }
+                }
+
+                3 -> {
+                    SettingsSectionTitle("general")
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SettingsOption(
+                            "Media & notification access",
+                            if (mediaAccess) "The music widget and notification badges are enabled" else "Grant access to media information and notification badges",
                             "♫", accent = selected.brush,
                             badge = if (mediaAccess) "On" else "Off",
                             badgeColor = if (mediaAccess) Color(0xFF7BD88F) else Color(0xFFE0A050)
                         ) {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            context.launchSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Unable to open notification settings")
                         }
-                        val shadeEnabled = NotificationShadeController.isEnabled(context)
-                        SettingsOption(
-                            "Notification shade on swipe down",
-                            if (shadeEnabled) "Swipe down on the home screen is enabled" else "Enable Squareme in Accessibility settings to use this feature",
-                            "↓", accent = selected.brush,
-                            badge = if (shadeEnabled) "On" else "Off",
-                            badgeColor = if (shadeEnabled) Color(0xFF7BD88F) else Color(0xFFE0A050)
-                        ) {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        SettingsOption("Default home app", "Open Android's home app selection screen", "⌂", accent = selected.brush) {
+                            context.launchSafely(Intent(android.provider.Settings.ACTION_HOME_SETTINGS), "Unable to open home screen settings")
                         }
-                        SettingsOption("Default home app", "Open Android home app selection", "⌂", accent = selected.brush) {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
-                        }
-                        SettingsOption("Icon pack", if (useLawnicons) "Lawnicons · Built in" else "Android app icons", "▣", accent = selected.brush) {
+                        SettingsOption("Icon pack", if (useLawnicons) "Lawnicons · built into Squareme" else "Android app icons", "▣", accent = selected.brush) {
                             showIconPackPicker = true
+                        }
+                        SettingsOption(
+                            "Hidden apps",
+                            if (hiddenApps.isEmpty()) "No hidden apps" else "${hiddenApps.size} hidden apps",
+                            "◌", accent = selected.brush
+                        ) {
+                            showHiddenAppsDialog = true
                         }
                     }
                 }
 
                 else -> {
-                    SettingsSectionTitle("About")
+                    SettingsSectionTitle("about")
                     SettingsOption("Licenses", "Open-source components and attributions", "©", accent = selected.brush) { showLicenses = true }
                     Spacer(Modifier.height(20.dp))
-                    SettingsHint("Long-press tiles on the home screen to move or resize them.")
+                    SettingsHint("Long-press tiles on the home screen to move and resize them.")
                 }
             }
             Spacer(Modifier.height(32.dp))
@@ -444,6 +643,265 @@ internal fun MetroSettingsScreen(
         )
     }
 
+    if (showToolPicker) {
+        val currentPackages = railTools.mapTo(hashSetOf()) { it.packageName }
+        var searchQuery by remember { mutableStateOf("") }
+        val candidates = remember(apps, currentPackages, searchQuery) {
+            val needle = searchQuery.trim().lowercase(englishLocale)
+            apps.filter { app ->
+                app.packageName !in currentPackages &&
+                    (needle.isEmpty() || app.label.lowercase(englishLocale).contains(needle))
+            }
+        }
+        Dialog(
+            onDismissRequest = { showToolPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.80f)
+                    .background(Color(0xFF141414), RectangleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RectangleShape)
+                    .padding(20.dp)
+            ) {
+                Text("Add apps", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light)
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp)
+                        .background(Color(0xFF252525), RectangleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RectangleShape)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (searchQuery.isEmpty()) Text("⌕  Search apps...", color = Color.LightGray, fontSize = 16.sp)
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(candidates, key = { it.packageName }) { app ->
+                        val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF1F1F1F), RectangleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), RectangleShape)
+                                .clickable {
+                                    saveSystemToolsPackages(prefs, railTools.map { it.packageName } + app.packageName)
+                                    showToolPicker = false
+                                }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(38.dp).background(selected.brush), contentAlignment = Alignment.Center) {
+                                Image(bitmap, contentDescription = app.label, modifier = Modifier.size(24.dp), contentScale = ContentScale.Fit)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(app.label, color = Color.White, fontSize = 16.sp, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.align(Alignment.End)
+                        .background(Color(0xFF252525), RectangleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), RectangleShape)
+                        .clickable { showToolPicker = false }
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                ) {
+                    Text("kapat", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light)
+                }
+            }
+        }
+    }
+
+    if (showCustomEngineDialog) {
+        var nameDraft by remember { mutableStateOf("") }
+        var urlDraft by remember { mutableStateOf("") }
+        var errorText by remember { mutableStateOf<String?>(null) }
+        Dialog(
+            onDismissRequest = { showCustomEngineDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.92f)
+                    .background(Color(0xFF141414), RectangleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RectangleShape)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Custom search engine", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                Text("Name", color = Color.LightGray, fontSize = 12.sp)
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp)
+                        .background(Color(0xFF252525), RectangleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RectangleShape)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (nameDraft.isEmpty()) Text("e.g. Perplexity", color = Color.Gray, fontSize = 15.sp)
+                    BasicTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it; errorText = null },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Text("Search URL template", color = Color.LightGray, fontSize = 12.sp)
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp)
+                        .background(Color(0xFF252525), RectangleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RectangleShape)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (urlDraft.isEmpty()) Text("https://.../search?q=%s", color = Color.Gray, fontSize = 14.sp)
+                    BasicTextField(
+                        value = urlDraft,
+                        onValueChange = { urlDraft = it; errorText = null },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Text("The search term replaces %s. If %s is missing, it is appended to the end of the URL.", color = Color.Gray, fontSize = 11.sp)
+                if (errorText != null) {
+                    Text(errorText!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Box(
+                        Modifier.background(Color(0xFF252525), RectangleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RectangleShape)
+                            .clickable { showCustomEngineDialog = false }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text("Cancel", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Light)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.background(selected.brush)
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), RectangleShape)
+                            .clickable {
+                                val cleanName = nameDraft.trim()
+                                val normalizedUrl = normalizeSearchUrlTemplate(urlDraft)
+                                when {
+                                    cleanName.isEmpty() -> errorText = "Enter a name."
+                                    normalizedUrl == null -> errorText = "Enter a valid search URL."
+                                    else -> {
+                                        val nextEngine = CustomSearchEngine(
+                                            id = System.currentTimeMillis().toString(),
+                                            name = cleanName,
+                                            urlTemplate = normalizedUrl,
+                                            enabled = true
+                                        )
+                                        saveCustomSearchEngines(prefs, customEngines + nextEngine)
+                                        showCustomEngineDialog = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text("Add", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showHiddenAppsDialog) {
+        var hiddenQuery by remember { mutableStateOf("") }
+        val sortedApps = remember(apps, hiddenApps, hiddenQuery) {
+            val needle = hiddenQuery.trim().lowercase(englishLocale)
+            apps.filter { needle.isEmpty() || it.label.lowercase(englishLocale).contains(needle) }
+                .sortedWith(compareByDescending<LaunchableApp> { it.packageName in hiddenApps }.thenBy(englishStringComparator) { it.label })
+        }
+        Dialog(
+            onDismissRequest = { showHiddenAppsDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.82f)
+                    .background(Color(0xFF141414), RectangleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RectangleShape)
+                    .padding(20.dp)
+            ) {
+                Text("Hidden apps", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                Spacer(Modifier.height(4.dp))
+                Text("Selected apps are hidden from the app drawer and search results.", color = Color.LightGray, fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp)
+                        .background(Color(0xFF252525), RectangleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RectangleShape)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (hiddenQuery.isEmpty()) Text("⌕  Search apps...", color = Color.LightGray, fontSize = 15.sp)
+                    BasicTextField(
+                        value = hiddenQuery,
+                        onValueChange = { hiddenQuery = it },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(sortedApps, key = { it.packageName }) { app ->
+                        val isHidden = app.packageName in hiddenApps
+                        val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF1F1F1F), RectangleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), RectangleShape)
+                                .clickable { setAppHidden(prefs, app.packageName, !isHidden) }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(22.dp)
+                                    .then(if (isHidden) Modifier.background(selected.brush) else Modifier)
+                                    .border(2.dp, if (isHidden) Color.White else Color.Gray),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isHidden) Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Box(Modifier.size(36.dp).background(selected.brush), contentAlignment = Alignment.Center) {
+                                Image(bitmap, contentDescription = app.label, modifier = Modifier.size(24.dp), contentScale = ContentScale.Fit)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(app.label, color = Color.White, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.align(Alignment.End)
+                        .background(Color(0xFF252525), RectangleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), RectangleShape)
+                        .clickable { showHiddenAppsDialog = false }
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                ) {
+                    Text("kapat", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light)
+                }
+            }
+        }
+    }
+
     if (showIconPackPicker) {
         val chooseIconPack: (Boolean) -> Unit = { lawnicons ->
             useLawnicons = lawnicons
@@ -460,7 +918,7 @@ internal fun MetroSettingsScreen(
             title = { Text("Icon pack", fontSize = 26.sp, fontWeight = FontWeight.Light) },
             text = {
                 Column {
-                    Text("Lawnicons icons are included; no separate installation is needed.", fontSize = 14.sp, modifier = Modifier.padding(bottom = 14.dp))
+                    Text("Lawnicons icons are included in Squareme; no separate installation is required.", fontSize = 14.sp, modifier = Modifier.padding(bottom = 14.dp))
                     IconPackChoice("Lawnicons", "White outline icons", useLawnicons, selected.brush) { chooseIconPack(true) }
                     Spacer(Modifier.height(4.dp))
                     IconPackChoice("Default icons", "Android app icons", !useLawnicons, selected.brush) { chooseIconPack(false) }
@@ -471,7 +929,7 @@ internal fun MetroSettingsScreen(
     }
 }
 
-/** Row and card background: translucent black in Modern mode (allowing the photo to show through), dark gray in Classic mode. */
+/** Row and card surfaces: translucent black in Modern mode (so the wallpaper remains visible), dark gray in Classic mode. */
 @Composable
 private fun surfaceColor(): Color = if (LocalAppearance.current.isModern) Color(0x8C000000) else Color(0xFF1C1C1C)
 
@@ -501,7 +959,7 @@ private fun SettingsHint(text: String) {
     Text(text, color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
 }
 
-/** Solid square color swatches; the selected swatch has a white outline and a check mark. */
+/** Solid-color square swatches; the selected option is marked with a white border and ✓. */
 @Composable
 private fun <T> SwatchGrid(items: List<T>, brushOf: (T) -> Brush, isSelected: (T) -> Boolean, onSelect: (T) -> Unit, minCellDp: Int = 44) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -545,7 +1003,7 @@ private fun SliderRow(label: String, value: Float, max: Float, accent: Color, on
     }
 }
 
-/** [onChange] reports the value and whether the interaction has ended, using a thin track and square thumb. */
+/** Thin track with a square thumb. [onChange] receives the value and whether the change has been committed. */
 @Composable
 private fun MetroSlider(value: Float, max: Float, accent: Color, modifier: Modifier = Modifier, onChange: (Float, Boolean) -> Unit) {
     val latestOnChange by rememberUpdatedState(onChange)
@@ -575,9 +1033,9 @@ private fun MetroSlider(value: Float, max: Float, accent: Color, modifier: Modif
 }
 
 @Composable
-private fun IconPackChoice(title: String, summary: String, isSelected: Boolean, accent: Brush, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun IconPackChoice(title: String, summary: String, isSelected: Boolean, accent: Brush, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).clickable(onClick = onClick).padding(12.dp),
+        Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -593,6 +1051,44 @@ private fun IconPackChoice(title: String, summary: String, isSelected: Boolean, 
             Text(title, color = Color.White, fontSize = 16.sp)
             Text(summary, color = Color.LightGray, fontSize = 12.sp)
         }
+    }
+}
+
+/** Square-corner toggle row: a bordered rectangular track and square thumb on the right. */
+@Composable
+private fun SettingsToggle(title: String, summary: String, checked: Boolean, accent: Brush, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).clickable { onChange(!checked) }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 16.sp)
+            Text(summary, color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(if (checked) "On" else "Off", color = if (checked) Color.White else Color.Gray, fontSize = 13.sp)
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.size(width = 52.dp, height = 26.dp)
+                .then(if (checked) Modifier.background(accent) else Modifier)
+                .border(2.dp, if (checked) Color.White else Color.Gray)
+                .padding(3.dp)
+        ) {
+            Box(Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart).size(16.dp).background(if (checked) Color.White else Color.Gray))
+        }
+    }
+}
+
+@Composable
+private fun MetroSquareIconButton(symbol: String, enabled: Boolean, tint: Color = Color.White, onClick: () -> Unit) {
+    Box(
+        Modifier.size(34.dp)
+            .background(Color(0xFF252525), RectangleShape)
+            .border(1.dp, if (enabled) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f), RectangleShape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(symbol, color = if (enabled) tint else Color.Gray.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
