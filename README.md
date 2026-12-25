@@ -41,7 +41,6 @@ Screenshots and previews will be added here.
 ### Build the Project
 
 1. Clone this repository:
-1. Clone this repository:
 
    ```bash
    git clone https://github.com/TuesdayComet/squareme.git
