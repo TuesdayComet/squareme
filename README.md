@@ -28,14 +28,20 @@ Features and behavior may change as development continues.
 
 ## Screenshots
 
-Screenshots and previews will be added here.
+<!-- Replace with actual screenshots once ready -->
+_Screenshots and previews will be added here._
+
+## Installation
+
+You can grab the latest APK from the [Releases](https://github.com/TuesdayComet/squareme/releases) page and install it on your Android device (Android 10 / API 29 or newer).
 
 ## Getting Started
 
 ### Requirements
 
 - Android Studio
-- Android SDK
+- Android SDK (minimum API 29 / Android 10)
+- JDK 11
 - A compatible Android device or emulator
 
 ### Build the Project
@@ -43,13 +49,14 @@ Screenshots and previews will be added here.
 1. Clone this repository:
 
    ```bash
-   git clone https://github.com/TuesdayComet/squareme.git
+   git clone [https://github.com/TuesdayComet/squareme.git](https://github.com/TuesdayComet/squareme.git)
+   ```
 
 2. Open the project in Android Studio.
 3. Allow Gradle to sync.
 4. Build and run Squareme on your Android device or emulator.
 
-If you encounter build issues, feel free to open an Issue and include the relevant error logs.
+If you encounter build issues, feel free to open an [Issue](https://github.com/TuesdayComet/squareme/issues) and include the relevant error logs.
 
 ## Contributing
 
