@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.squareme"
+    namespace = "com.morvel.squareme"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.squareme"
+        applicationId = "com.morvel.squareme"
         minSdk = 29
         targetSdk = 37
         versionCode = 2
