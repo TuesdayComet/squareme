@@ -15,6 +15,7 @@ This app uses the following open-source components. They are licensed under the 
   Copyright The Android Open Source Project
   developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">App language</string><string name="language_system_default">System default</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Close</string><string name="double_tap_lock_title">Double-tap to lock screen</string>
     <string name="liquid_glass">Liquid Glass</string>
+  <string name="notification_shade_accessibility_description">Allows Squareme to provide notification shade accessibility features.</string>
     <string name="liquid_glass_description">Soft light, translucent glass</string>
     <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
 
