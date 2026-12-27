@@ -13,5 +13,20 @@ This app uses the following open-source components. They are licensed under the 
 
 • Jetpack Compose and AndroidX
   Copyright The Android Open Source Project
-  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">アプリの言語</string><string name="language_system_default">システムの既定</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">閉じる</string><string name="double_tap_lock_title">ダブルタップで画面をロック</string>    <string name="notification_shade_accessibility_description">通知シェードを開くために使用するユーザー補助サービスです。</string>
+  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">アプリの言語</string><string name="language_system_default">システムの既定</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">閉じる</string><string name="double_tap_lock_title">ダブルタップで画面をロック</string>
+    <string name="liquid_glass">Liquid Glass</string>
+    <string name="liquid_glass_description">Soft light, translucent glass</string>
+    <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
+
+    <!-- Additional built-in wallpapers -->
+    <string name="wallpaper_pastel_sakura">パステル桜</string>
+    <string name="wallpaper_mint_breeze">ミントのそよ風</string>
+    <string name="wallpaper_peach_cloud">ピーチの雲</string>
+    <string name="wallpaper_lavender_mist">ラベンダーの霧</string>
+    <string name="wallpaper_sky_pearl">空の真珠</string>
+    <string name="wallpaper_manzara_cayir">草原の風景</string>
+    <string name="wallpaper_manzara_gece">夜の風景</string>
+    <string name="wallpaper_manzara_gol">湖の風景</string>
+    <string name="wallpaper_manzara_gunbatimi">夕日の風景</string>
+    <string name="wallpaper_manzara_sakura">桜の風景</string>
 </resources>

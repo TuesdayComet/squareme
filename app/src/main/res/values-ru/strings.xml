@@ -13,5 +13,20 @@ This app uses the following open-source components. They are licensed under the 
 
 • Jetpack Compose and AndroidX
   Copyright The Android Open Source Project
-  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">Язык приложения</string><string name="language_system_default">Системный язык</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Закрыть</string><string name="double_tap_lock_title">Двойное касание для блокировки экрана</string>    <string name="notification_shade_accessibility_description">Служба специальных возможностей для открытия панели уведомлений.</string>
+  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">Язык приложения</string><string name="language_system_default">Системный язык</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Закрыть</string><string name="double_tap_lock_title">Двойное касание для блокировки экрана</string>
+    <string name="liquid_glass">Liquid Glass</string>
+    <string name="liquid_glass_description">Soft light, translucent glass</string>
+    <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
+
+    <!-- Additional built-in wallpapers -->
+    <string name="wallpaper_pastel_sakura">Пастельная сакура</string>
+    <string name="wallpaper_mint_breeze">Мятный бриз</string>
+    <string name="wallpaper_peach_cloud">Персиковое облако</string>
+    <string name="wallpaper_lavender_mist">Лавандовый туман</string>
+    <string name="wallpaper_sky_pearl">Небесная жемчужина</string>
+    <string name="wallpaper_manzara_cayir">Луговой пейзаж</string>
+    <string name="wallpaper_manzara_gece">Ночной пейзаж</string>
+    <string name="wallpaper_manzara_gol">Озёрный пейзаж</string>
+    <string name="wallpaper_manzara_gunbatimi">Закатный пейзаж</string>
+    <string name="wallpaper_manzara_sakura">Пейзаж с сакурой</string>
 </resources>

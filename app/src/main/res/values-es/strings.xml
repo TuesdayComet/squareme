@@ -13,5 +13,20 @@ This app uses the following open-source components. They are licensed under the 
 
 • Jetpack Compose and AndroidX
   Copyright The Android Open Source Project
-  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">Idioma de la aplicación</string><string name="language_system_default">Predeterminado del sistema</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Cerrar</string><string name="double_tap_lock_title">Doble toque para bloquear la pantalla</string>    <string name="notification_shade_accessibility_description">Servicio de accesibilidad utilizado para abrir el panel de notificaciones.</string>
+  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">Idioma de la aplicación</string><string name="language_system_default">Predeterminado del sistema</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Cerrar</string><string name="double_tap_lock_title">Doble toque para bloquear la pantalla</string>
+    <string name="liquid_glass">Liquid Glass</string>
+    <string name="liquid_glass_description">Soft light, translucent glass</string>
+    <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
+
+    <!-- Additional built-in wallpapers -->
+    <string name="wallpaper_pastel_sakura">Sakura pastel</string>
+    <string name="wallpaper_mint_breeze">Brisa de menta</string>
+    <string name="wallpaper_peach_cloud">Nube de melocotón</string>
+    <string name="wallpaper_lavender_mist">Niebla de lavanda</string>
+    <string name="wallpaper_sky_pearl">Perla del cielo</string>
+    <string name="wallpaper_manzara_cayir">Paisaje de pradera</string>
+    <string name="wallpaper_manzara_gece">Paisaje nocturno</string>
+    <string name="wallpaper_manzara_gol">Paisaje del lago</string>
+    <string name="wallpaper_manzara_gunbatimi">Atardecer</string>
+    <string name="wallpaper_manzara_sakura">Paisaje de sakura</string>
 </resources>

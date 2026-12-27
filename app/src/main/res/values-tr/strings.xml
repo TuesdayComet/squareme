@@ -13,5 +13,20 @@ Bu uygulama aşağıdaki açık kaynak bileşenleri kullanır. Hepsi Apache Lice
 
 • Jetpack Compose ve AndroidX
   Copyright The Android Open Source Project
-  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">Uygulama dili</string><string name="language_system_default">Sistem varsayılanı</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Kapat</string><string name="double_tap_lock_title">Çift dokunarak ekranı kilitle</string>    <string name="notification_shade_accessibility_description">Bildirim panelini açmak için kullanılan erişilebilirlik hizmeti.</string>
+  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">Uygulama dili</string><string name="language_system_default">Sistem varsayılanı</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Kapat</string><string name="double_tap_lock_title">Çift dokunarak ekranı kilitle</string>
+    <string name="liquid_glass">Liquid Glass</string>
+    <string name="liquid_glass_description">Soft light, translucent glass</string>
+    <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
+
+    <!-- Additional built-in wallpapers -->
+    <string name="wallpaper_pastel_sakura">Pastel Sakura</string>
+    <string name="wallpaper_mint_breeze">Nane Esintisi</string>
+    <string name="wallpaper_peach_cloud">Şeftali Bulutu</string>
+    <string name="wallpaper_lavender_mist">Lavanta Esintisi</string>
+    <string name="wallpaper_sky_pearl">Gökyüzü İncisi</string>
+    <string name="wallpaper_manzara_cayir">Çayır Manzarası</string>
+    <string name="wallpaper_manzara_gece">Gece Manzarası</string>
+    <string name="wallpaper_manzara_gol">Göl Manzarası</string>
+    <string name="wallpaper_manzara_gunbatimi">Gün Batımı Manzarası</string>
+    <string name="wallpaper_manzara_sakura">Sakura Manzarası</string>
 </resources>

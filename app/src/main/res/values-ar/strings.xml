@@ -13,5 +13,20 @@ This app uses the following open-source components. They are licensed under the 
 
 • Jetpack Compose and AndroidX
   Copyright The Android Open Source Project
-  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">لغة التطبيق</string><string name="language_system_default">لغة النظام الافتراضية</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">إغلاق</string><string name="double_tap_lock_title">انقر مرتين لقفل الشاشة</string>    <string name="notification_shade_accessibility_description">خدمة إمكانية الوصول المستخدمة لفتح لوحة الإشعارات.</string>
+  developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">لغة التطبيق</string><string name="language_system_default">لغة النظام الافتراضية</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">إغلاق</string><string name="double_tap_lock_title">انقر مرتين لقفل الشاشة</string>
+    <string name="liquid_glass">Liquid Glass</string>
+    <string name="liquid_glass_description">Soft light, translucent glass</string>
+    <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
+
+    <!-- Additional built-in wallpapers -->
+    <string name="wallpaper_pastel_sakura">ساكورا بألوان باستيل</string>
+    <string name="wallpaper_mint_breeze">نسيم النعناع</string>
+    <string name="wallpaper_peach_cloud">سحابة الخوخ</string>
+    <string name="wallpaper_lavender_mist">ضباب اللافندر</string>
+    <string name="wallpaper_sky_pearl">لؤلؤة السماء</string>
+    <string name="wallpaper_manzara_cayir">منظر المرج</string>
+    <string name="wallpaper_manzara_gece">منظر ليلي</string>
+    <string name="wallpaper_manzara_gol">منظر البحيرة</string>
+    <string name="wallpaper_manzara_gunbatimi">منظر الغروب</string>
+    <string name="wallpaper_manzara_sakura">منظر الساكورا</string>
 </resources>
