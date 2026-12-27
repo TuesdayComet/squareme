@@ -32,11 +32,12 @@ private fun safeCropCenter(value: Float, halfExtent: Float): Float {
     return if (lower <= upper) value.coerceIn(lower, upper) else 0.5f
 }
 
-/** Lets the user position a two-screen-wide wallpaper crop before saving it. */
+/** Lets the user position a wallpaper crop before saving it. */
 @Composable
 internal fun WallpaperCropDialog(
     uri: Uri,
     onDismiss: () -> Unit,
+    panoramic: Boolean = true,
     onConfirm: (left: Float, top: Float, right: Float, bottom: Float) -> Unit
 ) {
     val context = LocalContext.current
@@ -45,7 +46,9 @@ internal fun WallpaperCropDialog(
     var centerX by remember(uri) { mutableFloatStateOf(0.5f) }
     var centerY by remember(uri) { mutableFloatStateOf(0.5f) }
     val metrics = context.resources.displayMetrics
-    val cropAspect = (2f * metrics.widthPixels / metrics.heightPixels).coerceIn(0.5f, 3f)
+    // Metro Modern uses a two-screen panorama; Liquid Glass keeps one fixed image per screen.
+    val screenAspect = metrics.widthPixels.toFloat() / metrics.heightPixels.toFloat()
+    val cropAspect = ((if (panoramic) 2f else 1f) * screenAspect).coerceIn(0.5f, 3f)
 
     LaunchedEffect(uri) {
         bitmap = LauncherPhoto.preview(context, uri)

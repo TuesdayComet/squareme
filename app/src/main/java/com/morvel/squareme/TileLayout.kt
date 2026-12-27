@@ -58,6 +58,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.animate
@@ -109,11 +113,43 @@ internal enum class TileCornerStyle(val key: String, val labelRes: Int) {
         SLIGHT -> RoundedCornerShape(4.dp)
         SOFT -> RoundedCornerShape(9.dp)
         ROUND -> RoundedCornerShape(17.dp)
-        FULL -> RoundedCornerShape(percent = 50)
+        // Keep square tiles circular, but prevent wide/tall cards from becoming
+        // oversized capsules when the FULL corner option is selected.
+        FULL -> AdaptiveFullTileShape
     }
 
     companion object {
         fun fromKey(key: String?): TileCornerStyle = values().firstOrNull { it.key == key } ?: SLIGHT
+    }
+}
+
+/**
+ * FULL adapts to the component's proportions:
+ * square tiles become circles, while rectangular tiles use a capped radius.
+ * This keeps system monitor cards and wide widgets from turning into pills.
+ */
+private object AdaptiveFullTileShape : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): Outline {
+        val minDimension = minOf(size.width, size.height)
+        val aspectRatio = if (minDimension > 0f) maxOf(size.width, size.height) / minDimension else 1f
+        val radius = if (aspectRatio <= 1.18f) {
+            minDimension / 2f
+        } else {
+            minDimension.coerceAtMost(with(density) { 24.dp.toPx() })
+        }
+        return Outline.Rounded(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = size.width,
+                bottom = size.height,
+                cornerRadius = CornerRadius(radius, radius)
+            )
+        )
     }
 }
 

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -32,12 +34,14 @@ import kotlin.math.roundToInt
 
 internal const val DEFAULT_TILE_TRANSPARENCY = 0.30f
 internal const val MAX_TILE_TRANSPARENCY = 0.90f
+internal const val DEFAULT_LIQUID_GLASS_TRANSPARENCY = 0.38f
+internal const val MAX_LIQUID_GLASS_TRANSPARENCY = 0.95f
 internal val overlayColorOptions = listOf(
     Color(0xFF000000), Color(0xFF102A56), Color(0xFF482070),
     Color(0xFF075B52), Color(0xFF7A2632), Color(0xFF7A4A08), Color(0xFFFFFFFF)
 )
 
-internal enum class UiMode { Classic, Modern }
+internal enum class UiMode { Classic, Modern, LiquidGlass }
 
 internal data class BuiltInWallpaper(val key: String, val titleRes: Int, val assetName: String)
 
@@ -46,12 +50,28 @@ internal val builtInWallpapers = listOf(
     BuiltInWallpaper("emerald_forest", R.string.wallpaper_emerald_forest, "Emerald_Forest.webp"),
     BuiltInWallpaper("cosmic_violet", R.string.wallpaper_cosmic_violet, "Cosmic_Violet.webp"),
     BuiltInWallpaper("sunset_glow", R.string.wallpaper_sunset_glow, "Sunset_Glow.webp"),
-    BuiltInWallpaper("sakura_dream", R.string.wallpaper_sakura_dream, "Sakura_Dream.webp")
+    BuiltInWallpaper("sakura_dream", R.string.wallpaper_sakura_dream, "Sakura_Dream.webp"),
+
+    BuiltInWallpaper("pastel_sakura", R.string.wallpaper_pastel_sakura, "Pastel_Sakura.webp"),
+    BuiltInWallpaper("mint_breeze", R.string.wallpaper_mint_breeze, "Mint_Breeze.webp"),
+    BuiltInWallpaper("peach_cloud", R.string.wallpaper_peach_cloud, "Peach_Cloud.webp"),
+    BuiltInWallpaper("lavender_mist", R.string.wallpaper_lavender_mist, "Lavender_Mist.webp"),
+    BuiltInWallpaper("sky_pearl", R.string.wallpaper_sky_pearl, "Sky_Pearl.webp"),
+
+    BuiltInWallpaper("manzara_cayir", R.string.wallpaper_manzara_cayir, "Manzara_Cayir.webp"),
+    BuiltInWallpaper("manzara_gece", R.string.wallpaper_manzara_gece, "Manzara_Gece.webp"),
+    BuiltInWallpaper("manzara_gol", R.string.wallpaper_manzara_gol, "Manzara_Gol.webp"),
+    BuiltInWallpaper("manzara_gunbatimi", R.string.wallpaper_manzara_gunbatimi, "Manzara_Gunbatimi.webp"),
+    BuiltInWallpaper("manzara_sakura", R.string.wallpaper_manzara_sakura, "Manzara_Sakura.webp")
 )
 
-private fun readMode(prefs: SharedPreferences): UiMode {
+internal fun readMode(prefs: SharedPreferences): UiMode {
     val saved = prefs.getString("ui_mode", null)
-    return if (saved == "modern" || saved == "win10") UiMode.Modern else UiMode.Classic
+    return when (saved) {
+        "modern", "win10" -> UiMode.Modern
+        "liquid_glass" -> if (Build.VERSION.SDK_INT >= 35) UiMode.LiquidGlass else UiMode.Classic
+        else -> UiMode.Classic
+    }
 }
 
 /** Stores the interface mode, tile transparency, and the Modern-mode wallpaper. */
@@ -61,6 +81,11 @@ internal class AppearanceState(private val prefs: SharedPreferences) {
     /** 0 = fully opaque, 0.3 = 30% transparent. Applied only in Modern mode. */
     var tileTransparency by mutableStateOf(prefs.getFloat("tile_transparency", DEFAULT_TILE_TRANSPARENCY).coerceIn(0f, MAX_TILE_TRANSPARENCY))
         private set
+    /** Independent tile transparency for the Liquid Glass theme. */
+    var liquidGlassTransparency by mutableStateOf(
+        prefs.getFloat("liquid_glass_tile_transparency", DEFAULT_LIQUID_GLASS_TRANSPARENCY).coerceIn(0f, MAX_LIQUID_GLASS_TRANSPARENCY)
+    )
+        private set
     /** Loaded only in Modern mode; always null in Classic mode. */
     var photo by mutableStateOf<ImageBitmap?>(null)
     var photoVersion by mutableStateOf(0)
@@ -69,16 +94,23 @@ internal class AppearanceState(private val prefs: SharedPreferences) {
         prefs.getString("builtin_wallpaper_key", "ocean_blue") ?: "ocean_blue"
     )
         private set
+    var liquidGlassWallpaperKey by mutableStateOf(
+        prefs.getString("liquid_glass_wallpaper_key", "sakura_dream") ?: "sakura_dream"
+    )
+        private set
     var overlayColor by mutableStateOf(Color(prefs.getInt("modern_overlay_color", Color(0xFF000000).toArgb())))
         private set
     var overlayOpacity by mutableStateOf(prefs.getFloat("modern_overlay_opacity", 0f).coerceIn(0f, 0.85f))
         private set
 
     val isModern: Boolean get() = mode == UiMode.Modern
+    val isLiquidGlass: Boolean get() = mode == UiMode.LiquidGlass
+    val activeWallpaperKey: String get() = if (isLiquidGlass) liquidGlassWallpaperKey else wallpaperKey
 
     fun changeMode(newMode: UiMode) {
-        mode = newMode
-        prefs.edit().putString("ui_mode", if (newMode == UiMode.Modern) "modern" else "classic").apply()
+        val safeMode = if (newMode == UiMode.LiquidGlass && Build.VERSION.SDK_INT < 35) UiMode.Classic else newMode
+        mode = safeMode
+        prefs.edit().putString("ui_mode", when (safeMode) { UiMode.Modern -> "modern"; UiMode.LiquidGlass -> "liquid_glass"; UiMode.Classic -> "classic" }).apply()
     }
 
     fun setTileTransparency(value: Float, persist: Boolean) {
@@ -87,12 +119,25 @@ internal class AppearanceState(private val prefs: SharedPreferences) {
         if (persist) prefs.edit().putFloat("tile_transparency", rounded).apply()
     }
 
+    fun setLiquidGlassTransparency(value: Float, persist: Boolean) {
+        val rounded = ((value.coerceIn(0f, MAX_LIQUID_GLASS_TRANSPARENCY)) * 20f).roundToInt() / 20f
+        liquidGlassTransparency = rounded
+        if (persist) prefs.edit().putFloat("liquid_glass_tile_transparency", rounded).apply()
+    }
+
     fun reloadPhoto() { photoVersion += 1 }
 
     fun selectBuiltInWallpaper(key: String) {
         if (builtInWallpapers.none { it.key == key }) return
         wallpaperKey = key
         prefs.edit().putString("builtin_wallpaper_key", key).apply()
+        reloadPhoto()
+    }
+
+    fun selectLiquidGlassWallpaper(key: String) {
+        if (builtInWallpapers.none { it.key == key }) return
+        liquidGlassWallpaperKey = key
+        prefs.edit().putString("liquid_glass_wallpaper_key", key).apply()
         reloadPhoto()
     }
 
@@ -109,6 +154,53 @@ internal class AppearanceState(private val prefs: SharedPreferences) {
 
 internal val LocalAppearance = staticCompositionLocalOf<AppearanceState> { error("AppearanceState was not provided") }
 
+/**
+ * Foreground color for Liquid Glass home content. The wallpaper is sampled
+ * sparsely so the launcher can choose a readable foreground without a costly
+ * full-resolution scan.
+ */
+internal val LocalLauncherForegroundColor = staticCompositionLocalOf { Color.White }
+
+private var foregroundCache: Pair<ImageBitmap, Color>? = null
+
+internal fun liquidGlassForegroundColor(photo: ImageBitmap?): Color {
+    // Fotoğrafın tüm piksellerini okumak pahalı; her fotoğraf için yalnızca bir kez hesapla.
+    foregroundCache?.let { if (it.first === photo) return it.second }
+    val color = computeForegroundColor(photo)
+    if (photo != null) foregroundCache = photo to color
+    return color
+}
+
+private fun computeForegroundColor(photo: ImageBitmap?): Color {
+    if (photo == null || photo.width <= 0 || photo.height <= 0) return Color(0xFF263A35)
+    val pixels = photo.toPixelMap()
+    var luminanceTotal = 0.0
+    var samples = 0
+    val xSteps = 12
+    val ySteps = 12
+    for (yi in 0 until ySteps) {
+        val y = ((yi + 0.5f) * photo.height / ySteps).toInt().coerceIn(0, photo.height - 1)
+        for (xi in 0 until xSteps) {
+            val x = ((xi + 0.5f) * photo.width / xSteps).toInt().coerceIn(0, photo.width - 1)
+            val c = pixels[x, y]
+            val r = c.red
+            val g = c.green
+            val b = c.blue
+            luminanceTotal += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            samples++
+        }
+    }
+    val average = if (samples == 0) 1.0 else luminanceTotal / samples
+    return if (average > 0.53) Color(0xFF263A35) else Color(0xFFF7F5F1)
+}
+
+@Composable
+internal fun launcherForegroundColor(): Color {
+    val appearance = LocalAppearance.current
+    return if (appearance.isLiquidGlass) liquidGlassForegroundColor(appearance.photo) else Color.White
+}
+
+
 private val modernDefaultBackdrop = Brush.verticalGradient(listOf(Color(0xFF0B1F44), Color(0xFF14509A), Color(0xFF1C8BD6)))
 
 /**
@@ -124,7 +216,7 @@ internal fun Modifier.launcherBackdrop(
     panoramic: Boolean = true
 ): Modifier {
     val appearance = LocalAppearance.current
-    if (!appearance.isModern) return background(ink)
+    if (!appearance.isModern && !appearance.isLiquidGlass) return background(ink)
     val photo = appearance.photo
     return clipToBounds().drawBehind {
         if (photo != null && drawPhoto) {
@@ -158,7 +250,9 @@ internal fun Modifier.launcherBackdrop(
                 )
             }
         } else if (photo == null && drawPhoto) {
-            drawRect(modernDefaultBackdrop)
+            if (appearance.isLiquidGlass) {
+                drawRect(Brush.linearGradient(listOf(Color(0xFFF8DDEB), Color(0xFFDDEBFF), Color(0xFFD9F5EA))))
+            } else drawRect(modernDefaultBackdrop)
         }
         if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
         if (includeOverlay && appearance.overlayOpacity > 0f) {
@@ -180,7 +274,7 @@ internal object LauncherPhoto {
     private const val FILE_NAME = "launcher_background.jpg"
     private const val MAX_EDGE = 2560
 
-    private fun file(context: Context) = File(context.filesDir, FILE_NAME)
+    private fun file(context: Context, fileName: String = FILE_NAME) = File(context.filesDir, fileName)
 
     /**
      * Returns a power-of-two sample size that keeps the decoded longest edge
@@ -197,7 +291,7 @@ internal object LauncherPhoto {
         return sample
     }
 
-    suspend fun importFrom(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    suspend fun importFrom(context: Context, uri: Uri, fileName: String = FILE_NAME): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -207,11 +301,11 @@ internal object LauncherPhoto {
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return@runCatching false
             val rotated = rotateByExif(context, uri, decoded)
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
+            val tmp = File(context.filesDir, "$fileName.tmp")
             tmp.outputStream().use { rotated.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             if (rotated !== decoded) decoded.recycle()
             rotated.recycle()
-            tmp.renameTo(file(context))
+            tmp.renameTo(file(context, fileName))
         }.getOrDefault(false)
     }
 
@@ -230,7 +324,7 @@ internal object LauncherPhoto {
         }.getOrNull()
     }
 
-    suspend fun importCropped(context: Context, uri: Uri, left: Float, top: Float, right: Float, bottom: Float): Boolean = withContext(Dispatchers.IO) {
+    suspend fun importCropped(context: Context, uri: Uri, left: Float, top: Float, right: Float, bottom: Float, fileName: String = FILE_NAME): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -246,25 +340,25 @@ internal object LauncherPhoto {
             val r = (right.coerceIn(0f, 1f) * oriented.width).roundToInt().coerceIn(l + 1, oriented.width)
             val b = (bottom.coerceIn(0f, 1f) * oriented.height).roundToInt().coerceIn(t + 1, oriented.height)
             val cropped = Bitmap.createBitmap(oriented, l, t, r - l, b - t)
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
+            val tmp = File(context.filesDir, "$fileName.tmp")
             val saved = tmp.outputStream().use { cropped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
             if (cropped !== oriented) cropped.recycle()
             if (oriented !== decoded) oriented.recycle()
             decoded.recycle()
-            saved && tmp.renameTo(file(context))
+            saved && tmp.renameTo(file(context, fileName))
         }.getOrDefault(false)
     }
 
-    fun remove(context: Context) {
-        file(context).delete()
+    fun remove(context: Context, fileName: String = FILE_NAME) {
+        file(context, fileName).delete()
     }
 
     /** Loads a scaled copy sized for the current display. */
-    fun hasCustomPhoto(context: Context): Boolean = file(context).exists()
+    fun hasCustomPhoto(context: Context, fileName: String = FILE_NAME): Boolean = file(context, fileName).exists()
 
-    suspend fun load(context: Context, wallpaperKey: String): ImageBitmap? = withContext(Dispatchers.IO) {
+    suspend fun load(context: Context, wallpaperKey: String, fileName: String = FILE_NAME): ImageBitmap? = withContext(Dispatchers.IO) {
         runCatching {
-            val custom = file(context)
+            val custom = file(context, fileName)
             val metrics = context.resources.displayMetrics
             val target = max(metrics.widthPixels, metrics.heightPixels)
             if (custom.exists()) {

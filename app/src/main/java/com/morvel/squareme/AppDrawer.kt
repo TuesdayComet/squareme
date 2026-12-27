@@ -167,27 +167,27 @@ internal fun AppDrawerScreen(
             onMusicWidgetChanged = onMusicWidgetChanged
         )
     } else Column(Modifier.fillMaxSize().modernOverlay().padding(start = 20.dp, end = 16.dp, top = 28.dp)) {
-        Text(androidx.compose.ui.res.stringResource(R.string.drawer_title), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Light)
+        Text(androidx.compose.ui.res.stringResource(R.string.drawer_title), color = launcherForegroundColor(), fontSize = 40.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(48.dp)
                 .clickable { searchFocusRequester.requestFocus(); keyboardController?.show() }
                 .padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text(androidx.compose.ui.res.stringResource(R.string.app_search_hint), color = Color.LightGray, fontSize = 17.sp)
+                if (query.isEmpty()) Text(androidx.compose.ui.res.stringResource(R.string.app_search_hint), color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 17.sp)
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
-                    cursorBrush = SolidColor(Color.White),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = launcherForegroundColor(), fontSize = 17.sp),
+                    cursorBrush = SolidColor(launcherForegroundColor()),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
                 )
             }
-            Box(Modifier.size(48.dp).background(tileBackground.brush).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(0.dp)).clickable(onClick = onOpenSettings), contentAlignment = Alignment.Center) {
-                Text("⚙", color = Color.White, fontSize = 23.sp)
+            Box(Modifier.size(48.dp).background(tileBackground.brush).border(1.dp, launcherForegroundColor().copy(alpha = 0.35f), RoundedCornerShape(0.dp)).clickable(onClick = onOpenSettings), contentAlignment = Alignment.Center) {
+                Text("⚙", color = launcherForegroundColor(), fontSize = 23.sp)
             }
         }
-        Text(androidx.compose.ui.res.stringResource(R.string.drawer_instruction), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
+        Text(androidx.compose.ui.res.stringResource(R.string.drawer_instruction), color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.weight(1f)) {
@@ -201,7 +201,7 @@ internal fun AppDrawerScreen(
                                 Modifier.size(26.dp).clip(RoundedCornerShape(2.dp)).background(tileBackground.brush),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(row.letter, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Text(row.letter, color = launcherForegroundColor(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                             }
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.weight(1f).height(1.dp).background(tileBackground.colors.first().copy(alpha = 0.55f)))
@@ -229,10 +229,10 @@ internal fun AppDrawerScreen(
                                 }.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(48, 48).asImageBitmap() }
                                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(tileBackground.brush), contentAlignment = Alignment.Center) {
-                                        androidx.compose.foundation.Image(bitmap, contentDescription = app.label, modifier = Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                                        androidx.compose.foundation.Image(bitmap, contentDescription = app.label, modifier = Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()) else null)
                                     }
                                     Spacer(Modifier.width(14.dp))
-                                    Text(app.label, color = Color.White, fontSize = 18.sp)
+                                    Text(app.label, color = launcherForegroundColor(), fontSize = 18.sp)
                                 }
                                 DropdownMenu(expanded = selectedPackage == app.packageName, onDismissRequest = { selectedPackage = null }) {
                                     DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.add_tile_1x1)) }, onClick = { onAdd(app); selectedPackage = null })
@@ -299,7 +299,7 @@ internal fun AppDrawerScreen(
                                 Text(
                                     letter,
                                     color = when {
-                                        selected -> Color.White
+                                        selected -> launcherForegroundColor()
                                         headerIndices.containsKey(letter) -> baseColor
                                         else -> baseColor.copy(alpha = 0.28f)
                                     },
@@ -326,8 +326,8 @@ internal fun AppDrawerScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(androidx.compose.ui.res.stringResource(R.string.rename_title), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
-                Text(androidx.compose.ui.res.stringResource(R.string.original_name, target.originalLabel), color = Color.LightGray, fontSize = 12.sp)
+                Text(androidx.compose.ui.res.stringResource(R.string.rename_title), color = launcherForegroundColor(), fontSize = 26.sp, fontWeight = FontWeight.Light)
+                Text(androidx.compose.ui.res.stringResource(R.string.original_name, target.originalLabel), color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 12.sp)
                 Box(
                     Modifier.fillMaxWidth().height(46.dp)
                         .background(drawerSurface, RectangleShape)
@@ -340,8 +340,8 @@ internal fun AppDrawerScreen(
                         value = renameDraft,
                         onValueChange = { renameDraft = it },
                         singleLine = true,
-                        cursorBrush = SolidColor(Color.White),
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                        cursorBrush = SolidColor(launcherForegroundColor()),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = launcherForegroundColor(), fontSize = 16.sp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -357,7 +357,7 @@ internal fun AppDrawerScreen(
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Text(androidx.compose.ui.res.stringResource(R.string.reset), color = Color.LightGray, fontSize = 14.sp, fontWeight = FontWeight.Light)
+                            Text(androidx.compose.ui.res.stringResource(R.string.reset), color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 14.sp, fontWeight = FontWeight.Light)
                         }
                         Spacer(Modifier.width(8.dp))
                     }
@@ -367,12 +367,12 @@ internal fun AppDrawerScreen(
                             .clickable { renameTarget = null }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        Text(androidx.compose.ui.res.stringResource(R.string.cancel), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Light)
+                        Text(androidx.compose.ui.res.stringResource(R.string.cancel), color = launcherForegroundColor(), fontSize = 14.sp, fontWeight = FontWeight.Light)
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier.background(tileBackground.brush)
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), RectangleShape)
+                            .border(1.dp, launcherForegroundColor().copy(alpha = 0.45f), RectangleShape)
                             .clickable {
                                 val next = renameDraft.trim()
                                 saveCustomLabel(prefs, target.packageName, if (next == target.originalLabel) "" else next)
@@ -380,7 +380,7 @@ internal fun AppDrawerScreen(
                             }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
-                        Text(androidx.compose.ui.res.stringResource(R.string.save), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(androidx.compose.ui.res.stringResource(R.string.save), color = launcherForegroundColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.graphics.BitmapFactory
 import android.os.SystemClock
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -115,10 +116,13 @@ internal fun MetroSettingsScreen(
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     val mediaAccess by MediaPlaybackStore.accessEnabled.collectAsState()
+    val appearance = LocalAppearance.current
     LaunchedEffect(Unit) {
         MediaPlaybackStore.refreshAccess(context)
     }
-    var selectedBackgroundKey by remember { mutableStateOf(initialTileBackground(prefs).key) }
+    var selectedBackgroundKey by remember(appearance.mode) {
+        mutableStateOf(initialTileBackground(prefs, appearance.mode).key)
+    }
     var useLawnicons by remember { mutableStateOf(prefs.getBoolean("use_lawnicons", true)) }
     var showIconPackPicker by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
@@ -146,14 +150,13 @@ internal fun MetroSettingsScreen(
             locationMenuExpanded = results.isNotEmpty()
         }
     }
-    val selected = tileBackgroundOptions.firstOrNull { it.key == selectedBackgroundKey } ?: tileBackgroundOptions.first()
-    val solidOptions = remember { tileBackgroundOptions.filter { it.colors.size == 1 } }
-    val gradientOptions = remember { tileBackgroundOptions.filter { it.colors.size > 1 } }
-    val appearance = LocalAppearance.current
+    val selected = (tileBackgroundOptions + liquidGlassColorOptions).firstOrNull { it.key == selectedBackgroundKey } ?: tileBackgroundOptions.first()
+    val availableColorOptions = remember(appearance.mode) { tileBackgroundOptionsForMode(appearance.mode) }
     val scope = rememberCoroutineScope()
-    var hasCustomPhoto by remember { mutableStateOf(false) }
-    LaunchedEffect(appearance.photoVersion) {
-        hasCustomPhoto = withContext(Dispatchers.IO) { LauncherPhoto.hasCustomPhoto(context) }
+    val wallpaperFileName = if (appearance.isLiquidGlass) "liquid_glass_background.jpg" else "launcher_background.jpg"
+    var hasCustomPhoto by remember(appearance.mode) { mutableStateOf(false) }
+    LaunchedEffect(appearance.photoVersion, appearance.mode) {
+        hasCustomPhoto = withContext(Dispatchers.IO) { LauncherPhoto.hasCustomPhoto(context, wallpaperFileName) }
     }
     var pendingWallpaperUri by remember { mutableStateOf<Uri?>(null) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
@@ -179,14 +182,14 @@ internal fun MetroSettingsScreen(
                         val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = wallpaper.assetName) {
                             value = LauncherPhoto.loadThumbnail(context, wallpaper.assetName)
                         }
-                        val active = !hasCustomPhoto && appearance.wallpaperKey == wallpaper.key
+                        val active = !hasCustomPhoto && appearance.activeWallpaperKey == wallpaper.key
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF252A34))
                                 .border(if (active) 2.dp else 1.dp, if (active) Color(0xFF55B9FF) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                                 .clickable {
-                                    LauncherPhoto.remove(context)
+                                    LauncherPhoto.remove(context, wallpaperFileName)
                                     hasCustomPhoto = false
-                                    appearance.selectBuiltInWallpaper(wallpaper.key)
+                                    if (appearance.isLiquidGlass) appearance.selectLiquidGlassWallpaper(wallpaper.key) else appearance.selectBuiltInWallpaper(wallpaper.key)
                                     showWallpaperPicker = false
                                 }.padding(6.dp)
                         ) {
@@ -210,21 +213,26 @@ internal fun MetroSettingsScreen(
         WallpaperCropDialog(
             uri = uri,
             onDismiss = { pendingWallpaperUri = null },
+            panoramic = !appearance.isLiquidGlass,
             onConfirm = { left, top, right, bottom ->
                 pendingWallpaperUri = null
                 scope.launch {
-                    val ok = LauncherPhoto.importCropped(context, uri, left, top, right, bottom)
+                    val ok = LauncherPhoto.importCropped(context, uri, left, top, right, bottom, wallpaperFileName)
                     if (ok) appearance.reloadPhoto()
                     else Toast.makeText(context, context.getString(R.string.photo_upload_failed), Toast.LENGTH_SHORT).show()
                 }
             }
         )
     }
-    val tileLook = if (appearance.isModern) selected.withAlpha(1f - appearance.tileTransparency) else selected
+    val tileLook = when { appearance.isModern -> selected.withAlpha(1f - appearance.tileTransparency); appearance.isLiquidGlass -> selected.withAlpha(1f - appearance.liquidGlassTransparency); else -> selected }
     val onSelectColor: (TileBackgroundOption) -> Unit = { option ->
         selectedBackgroundKey = option.key
-        val edit = prefs.edit().putString("tile_background_key", option.key)
-        if (option.colors.size == 1) edit.putInt("tile_color", option.colors.first().toArgb())
+        val edit = prefs.edit().putString(tileBackgroundPreferenceKey(appearance.mode), option.key)
+        // Keep legacy values synchronized for compatibility with older installs.
+        if (appearance.mode == UiMode.Classic) {
+            edit.putString("tile_background_key", option.key)
+            if (option.colors.size == 1) edit.putInt("tile_color", option.colors.first().toArgb())
+        }
         edit.apply()
         onBackgroundSelected(option)
     }
@@ -299,46 +307,76 @@ internal fun MetroSettingsScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         ModeCard(androidx.compose.ui.res.stringResource(R.string.classic), androidx.compose.ui.res.stringResource(R.string.classic_description), appearance.mode == UiMode.Classic, selected.brush, Modifier.weight(1f)) { appearance.changeMode(UiMode.Classic) }
                         ModeCard(androidx.compose.ui.res.stringResource(R.string.modern), androidx.compose.ui.res.stringResource(R.string.modern_description), appearance.mode == UiMode.Modern, selected.brush, Modifier.weight(1f)) { appearance.changeMode(UiMode.Modern) }
+                        ModeCard(
+                            androidx.compose.ui.res.stringResource(R.string.liquid_glass),
+                            androidx.compose.ui.res.stringResource(if (Build.VERSION.SDK_INT >= 35) R.string.liquid_glass_description else R.string.liquid_glass_requires_android_15),
+                            appearance.mode == UiMode.LiquidGlass,
+                            Brush.linearGradient(listOf(Color(0xFFF4BFD0), Color(0xFFB9DFF8))),
+                            Modifier.weight(1f),
+                            enabled = Build.VERSION.SDK_INT >= 35
+                        ) { appearance.changeMode(UiMode.LiquidGlass) }
                     }
+
+                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.tile_color))
+                    SettingsHint(androidx.compose.ui.res.stringResource(R.string.tile_color_hint))
+                    ColorGroup(
+                        androidx.compose.ui.res.stringResource(
+                            when (appearance.mode) { UiMode.Classic -> R.string.solid_colors; UiMode.Modern -> R.string.gradients; UiMode.LiquidGlass -> R.string.liquid_glass }
+                        ),
+                        availableColorOptions,
+                        selectedBackgroundKey,
+                        onSelectColor
+                    )
+
                     // Wallpaper, overlay, and transparency controls are available only in Modern mode.
-                    if (appearance.isModern) {
+                    if (appearance.isModern || appearance.isLiquidGlass) {
                         SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.background))
                         SettingsOption(
                             androidx.compose.ui.res.stringResource(R.string.photo_choose),
                             when {
                                 hasCustomPhoto -> androidx.compose.ui.res.stringResource(R.string.custom_photo_active)
-                                else -> builtInWallpapers.firstOrNull { it.key == appearance.wallpaperKey }?.let { androidx.compose.ui.res.stringResource(it.titleRes) } ?: androidx.compose.ui.res.stringResource(R.string.ocean_blue)
+                                else -> builtInWallpapers.firstOrNull { it.key == appearance.activeWallpaperKey }?.let { androidx.compose.ui.res.stringResource(it.titleRes) } ?: androidx.compose.ui.res.stringResource(R.string.ocean_blue)
                             },
                             "▧",
                             accent = selected.brush
                         ) { showWallpaperPicker = true }
                         if (hasCustomPhoto) {
                             SettingsOption(androidx.compose.ui.res.stringResource(R.string.remove_custom_photo), androidx.compose.ui.res.stringResource(R.string.return_to_wallpaper), "✕", accent = selected.brush) {
-                                LauncherPhoto.remove(context)
+                                LauncherPhoto.remove(context, wallpaperFileName)
                                 hasCustomPhoto = false
                                 appearance.reloadPhoto()
                             }
                         }
 
-                        SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.background_overlay))
-                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.overlay_color_opacity_hint))
-                        SwatchGrid(
-                            items = overlayColorOptions,
-                            brushOf = { Brush.linearGradient(listOf(it, it)) },
-                            isSelected = { appearance.overlayColor == it },
-                            onSelect = { appearance.updateOverlayColor(it) }
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        SliderRow(androidx.compose.ui.res.stringResource(R.string.overlay_opacity), appearance.overlayOpacity, 0.85f, accent) { v, persist ->
-                            appearance.setOverlayOpacity(v, persist = persist)
+                        if (appearance.isLiquidGlass) {
+                            SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.tile_transparency))
+                            SliderRow(androidx.compose.ui.res.stringResource(R.string.transparency), appearance.liquidGlassTransparency, MAX_LIQUID_GLASS_TRANSPARENCY, accent) { v, persist ->
+                                appearance.setLiquidGlassTransparency(v, persist = persist)
+                            }
+                            SettingsHint(androidx.compose.ui.res.stringResource(R.string.tile_transparency_hint))
                         }
-                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.overlay_opacity_hint))
 
-                        SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.tile_transparency))
-                        SliderRow(androidx.compose.ui.res.stringResource(R.string.transparency), appearance.tileTransparency, MAX_TILE_TRANSPARENCY, accent) { v, persist ->
-                            appearance.setTileTransparency(v, persist = persist)
+                        if (appearance.isModern) {
+                            SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.background_overlay))
+                            SettingsHint(androidx.compose.ui.res.stringResource(R.string.overlay_color_opacity_hint))
+                            SwatchGrid(
+                                items = overlayColorOptions,
+                                brushOf = { Brush.linearGradient(listOf(it, it)) },
+                                isSelected = { appearance.overlayColor == it },
+                                onSelect = { appearance.updateOverlayColor(it) }
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            SliderRow(androidx.compose.ui.res.stringResource(R.string.overlay_opacity), appearance.overlayOpacity, 0.85f, accent) { v, persist ->
+                                appearance.setOverlayOpacity(v, persist = persist)
+                            }
+                            SettingsHint(androidx.compose.ui.res.stringResource(R.string.overlay_opacity_hint))
+
+                            SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.tile_transparency))
+                            SliderRow(androidx.compose.ui.res.stringResource(R.string.transparency), appearance.tileTransparency, MAX_TILE_TRANSPARENCY, accent) { v, persist ->
+                                appearance.setTileTransparency(v, persist = persist)
+                            }
+                            SettingsHint(androidx.compose.ui.res.stringResource(R.string.tile_transparency_hint))
                         }
-                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.tile_transparency_hint))
                     }
                 }
 
@@ -378,12 +416,6 @@ internal fun MetroSettingsScreen(
                             }
                         }
                     }
-
-                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.tile_color))
-                    SettingsHint(androidx.compose.ui.res.stringResource(R.string.tile_color_hint))
-                    ColorGroup(androidx.compose.ui.res.stringResource(R.string.solid_colors), solidOptions, selectedBackgroundKey, onSelectColor)
-                    Spacer(Modifier.height(12.dp))
-                    ColorGroup(androidx.compose.ui.res.stringResource(R.string.gradients), gradientOptions, selectedBackgroundKey, onSelectColor)
 
                     SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.clock_widget_section))
                     SettingsToggle(androidx.compose.ui.res.stringResource(R.string.clock_weather_widget), androidx.compose.ui.res.stringResource(R.string.clock_weather_widget_summary), clockWidgetEnabled, selected.brush) { on ->
@@ -1041,12 +1073,12 @@ internal fun MetroSettingsScreen(
 private fun surfaceColor(): Color = if (LocalAppearance.current.isModern) Color(0x8C000000) else Color(0xFF1C1C1C)
 
 @Composable
-private fun ModeCard(title: String, summary: String, isSelected: Boolean, accent: Brush, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ModeCard(title: String, summary: String, isSelected: Boolean, accent: Brush, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         modifier.height(96.dp)
             .then(if (isSelected) Modifier.background(accent) else Modifier.background(surfaceColor()))
             .border(if (isSelected) 2.dp else 1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.12f))
-            .clickable(onClick = onClick).padding(14.dp)
+            .clickable(enabled = enabled, onClick = onClick).padding(14.dp)
     ) {
         Column(Modifier.align(Alignment.BottomStart)) {
             Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)

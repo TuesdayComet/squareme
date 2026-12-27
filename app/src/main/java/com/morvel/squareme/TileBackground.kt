@@ -143,14 +143,62 @@ internal val tileBackgroundOptions = listOf(
     TileBackgroundOption("gradient_night_turquoise", R.string.gradient_night_turquoise, listOf(Color(0xFF072C66), Color(0xFF12A5A8), Color(0xFF072C66)))
 )
 
-internal fun initialTileBackground(prefs: android.content.SharedPreferences): TileBackgroundOption {
-    prefs.getString("tile_background_key", null)?.let { key -> tileBackgroundOptions.firstOrNull { it.key == key }?.let { return it } }
-    val oldColor = Color(prefs.getInt("tile_color", metroBlue.toArgb()))
-    when (oldColor) {
-        Color(0xFF00C2FF) -> return tileBackgroundOptions.first { it.key == "gradient_sky" }
-        Color(0xFFB026FF) -> return tileBackgroundOptions.first { it.key == "gradient_candy" }
-        Color(0xFF00E676) -> return tileBackgroundOptions.first { it.key == "gradient_aurora" }
-        Color(0xFFFF2D95) -> return tileBackgroundOptions.first { it.key == "gradient_sunset" }
+internal val liquidGlassColorOptions = listOf(
+    // Fully clear surface: leaves only the Liquid Glass backdrop/blur visible.
+    TileBackgroundOption("glass_clear", R.string.transparency, listOf(Color.Transparent)),
+    TileBackgroundOption("glass_blush", R.string.color_pink, listOf(Color(0xFFF4BFD0), Color(0xFFFFE2EA))),
+    TileBackgroundOption("glass_lavender", R.string.color_violet, listOf(Color(0xFFCDBDF5), Color(0xFFE9E0FF))),
+    TileBackgroundOption("glass_mint", R.string.color_emerald, listOf(Color(0xFFB7E8D4), Color(0xFFE0F7EC))),
+    TileBackgroundOption("glass_sky", R.string.color_cyan, listOf(Color(0xFFB9DFF8), Color(0xFFE1F2FF))),
+    TileBackgroundOption("glass_peach", R.string.color_orange, listOf(Color(0xFFFFD1B8), Color(0xFFFFEBDD))),
+    TileBackgroundOption("glass_ice", R.string.color_teal, listOf(Color(0xFFBCE8E9), Color(0xFFE4FAFA)))
+)
+
+internal fun tileBackgroundPreferenceKey(mode: UiMode): String = when (mode) {
+    UiMode.Classic -> "tile_background_key_classic"
+    UiMode.Modern -> "tile_background_key_modern"
+    UiMode.LiquidGlass -> "tile_background_key_liquid_glass"
+}
+
+/** Each Metro theme exposes only the color style intended for that theme. */
+internal fun tileBackgroundOptionsForMode(mode: UiMode): List<TileBackgroundOption> =
+    when (mode) {
+        UiMode.Classic -> tileBackgroundOptions.filter { it.colors.size == 1 }
+        UiMode.Modern -> tileBackgroundOptions.filter { it.colors.size > 1 }
+        UiMode.LiquidGlass -> liquidGlassColorOptions
     }
-    return tileBackgroundOptions.firstOrNull { it.colors.size == 1 && it.colors.first() == oldColor } ?: tileBackgroundOptions.first()
+
+internal fun initialTileBackground(
+    prefs: android.content.SharedPreferences,
+    mode: UiMode = UiMode.Classic
+): TileBackgroundOption {
+    val allowedOptions = tileBackgroundOptionsForMode(mode)
+    val modeKey = tileBackgroundPreferenceKey(mode)
+    prefs.getString(modeKey, null)?.let { key ->
+        allowedOptions.firstOrNull { it.key == key }?.let { return it }
+    }
+
+    // Migrate the former single selection only when it belongs to this theme's palette.
+    if (mode == UiMode.Classic) {
+        prefs.getString("tile_background_key", null)?.let { key ->
+            allowedOptions.firstOrNull { it.key == key }?.let { return it }
+        }
+    }
+
+    val oldColor = Color(prefs.getInt("tile_color", metroBlue.toArgb()))
+    if (mode == UiMode.Classic) {
+        allowedOptions.firstOrNull { it.colors.first() == oldColor }?.let { return it }
+    } else {
+        val legacyGradientKey = when (oldColor) {
+            Color(0xFF00C2FF) -> "gradient_sky"
+            Color(0xFFB026FF) -> "gradient_candy"
+            Color(0xFF00E676) -> "gradient_aurora"
+            Color(0xFFFF2D95) -> "gradient_sunset"
+            else -> null
+        }
+        legacyGradientKey?.let { key ->
+            allowedOptions.firstOrNull { it.key == key }?.let { return it }
+        }
+    }
+    return allowedOptions.first()
 }

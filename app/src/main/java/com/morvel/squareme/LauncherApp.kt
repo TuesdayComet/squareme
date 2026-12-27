@@ -99,7 +99,7 @@ fun LauncherApp(repository: AppRepository) {
     val gridColumns = if (layoutOrientation == HomeLayoutOrientation.LANDSCAPE) 12 else 6
     val launcherPrefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     remember(launcherPrefs) { migrateLegacyHomeLayout(launcherPrefs); TileCornerStyleStore.load(launcherPrefs); true }
-    var tileBackground by remember(context) { mutableStateOf(initialTileBackground(launcherPrefs)) }
+    var tileBackground by remember(context) { mutableStateOf(initialTileBackground(launcherPrefs, readMode(launcherPrefs))) }
     var weatherLocation by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_location", "Çaycuma") ?: "Çaycuma") }
     var weatherLatitude by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_latitude", "")?.toDoubleOrNull()) }
     var weatherLongitude by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_longitude", "")?.toDoubleOrNull()) }
@@ -146,10 +146,17 @@ fun LauncherApp(repository: AppRepository) {
 
     val appearance = remember(launcherPrefs) { AppearanceState(launcherPrefs) }
     // Load and draw the wallpaper only in Modern mode.
-    LaunchedEffect(appearance.isModern, appearance.photoVersion) {
-        appearance.photo = if (appearance.isModern) LauncherPhoto.load(context, appearance.wallpaperKey) else null
+    LaunchedEffect(appearance.mode, appearance.photoVersion) {
+        appearance.photo = when {
+            appearance.isModern -> LauncherPhoto.load(context, appearance.wallpaperKey)
+            appearance.isLiquidGlass -> LauncherPhoto.load(context, appearance.liquidGlassWallpaperKey, "liquid_glass_background.jpg")
+            else -> null
+        }
     }
-    val tileLook = if (appearance.isModern) tileBackground.withAlpha(1f - appearance.tileTransparency) else tileBackground
+    LaunchedEffect(appearance.mode) {
+        tileBackground = initialTileBackground(launcherPrefs, appearance.mode)
+    }
+    val tileLook = when { appearance.isModern -> tileBackground.withAlpha(1f - appearance.tileTransparency); appearance.isLiquidGlass -> tileBackground.withAlpha(1f - appearance.liquidGlassTransparency); else -> tileBackground }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
     var drawer by remember { mutableStateOf(false) }
     var metroSettings by remember { mutableStateOf(false) }
@@ -198,11 +205,14 @@ fun LauncherApp(repository: AppRepository) {
     // Keep Back from finishing the launcher activity and causing HOME to restart it.
     BackHandler(enabled = !drawer && !showSearchOverlay && !toolsRailOpen) { }
 
+    // Yalnızca görünürlük değişince yeniden bileşim yapılır, her karede değil.
+    val toolsRailVisible by remember { androidx.compose.runtime.derivedStateOf { toolsRailProgress > 0.001f } }
+
     CompositionLocalProvider(
         LocalAppearance provides appearance,
         LocalTileCornerShape provides TileCornerStyleStore.selected.shape()
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().launcherBackdrop(0.30f, parallax = { drawerProgress }).pointerInput(
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().launcherBackdrop(if (appearance.isLiquidGlass) 0f else 0.30f, parallax = { drawerProgress }, panoramic = !appearance.isLiquidGlass).pointerInput(
         drawer, metroSettings, tileDragging, rootWidthPx, toolsRailOpen, showSearchOverlay, notificationSwipeThreshold
     ) {
         // Disable horizontal launcher gestures while Settings is open so its content can use horizontal controls.
@@ -365,11 +375,11 @@ fun LauncherApp(repository: AppRepository) {
             }
             })
         }
-        if (toolsRailProgress > 0.001f || toolsRailOpen) {
+        if (toolsRailVisible || toolsRailOpen) {
             SystemToolsRail(
                 apps = apps,
-                tileBackground = tileBackground,
-                progress = toolsRailProgress,
+                tileBackground = if (appearance.isLiquidGlass) tileBackground.withAlpha(0.62f) else tileBackground,
+                progress = { toolsRailProgress },
                 onDismiss = { toolsRailOpen = false; toolsRailSettleToken += 1 },
                 onLaunch = { app ->
                     context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> context.launchSafely(intent) }

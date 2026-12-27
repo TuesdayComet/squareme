@@ -1,5 +1,9 @@
 package com.morvel.squareme
 
+import com.morvel.squareme.ui.liquiddroid.LiquidGlassScreen
+import com.morvel.squareme.ui.liquiddroid.liquidGlassSurface
+import androidx.compose.ui.draw.drawBehind
+
 import android.app.ActivityManager
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
@@ -605,8 +609,12 @@ private fun SystemMonitorCard(
 ) {
     Column(
         modifier
+            .liquidGlassSurface(
+                shape = LocalTileCornerShape.current,
+                normalBrush = tileBackground.brush,
+                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+            )
             .clip(LocalTileCornerShape.current)
-            .background(tileBackground.brush)
             .border(1.dp, Color.White.copy(alpha = 0.10f), LocalTileCornerShape.current)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         content = content
@@ -617,20 +625,20 @@ private fun SystemMonitorCard(
 private fun BatteryMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: TileBackgroundOption, modifier: Modifier = Modifier) {
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_battery), null, Modifier.size(30.dp))
-            Text(androidx.compose.ui.res.stringResource(R.string.battery), color = Color.White, fontSize = 15.sp)
+            Image(painterResource(R.drawable.ic_monitor_battery), null, Modifier.size(30.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Text(androidx.compose.ui.res.stringResource(R.string.battery), color = launcherForegroundColor(), fontSize = 15.sp)
         }
         Spacer(Modifier.height(2.dp))
         Text(
             snapshot.batteryPercent?.let { "%$it" } ?: "—",
-            color = Color.White,
+            color = launcherForegroundColor(),
             fontSize = 33.sp,
             fontWeight = FontWeight.Light,
             maxLines = 1
         )
         Text(
             if (snapshot.charging) androidx.compose.ui.res.stringResource(R.string.charging) else androidx.compose.ui.res.stringResource(R.string.not_charging),
-            color = Color.White.copy(alpha = 0.94f),
+            color = launcherForegroundColor().copy(alpha = 0.94f),
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -642,18 +650,18 @@ private fun BatteryMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: 
 private fun TemperatureMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: TileBackgroundOption, modifier: Modifier = Modifier) {
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_temperature), null, Modifier.size(28.dp))
-            Text(androidx.compose.ui.res.stringResource(R.string.temperature), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Image(painterResource(R.drawable.ic_monitor_temperature), null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Text(androidx.compose.ui.res.stringResource(R.string.temperature), color = launcherForegroundColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(2.dp))
         Text(
             snapshot.batteryTemperatureC?.let { "${it.toInt()}°" } ?: "—",
-            color = Color.White,
+            color = launcherForegroundColor(),
             fontSize = 31.sp,
             fontWeight = FontWeight.Light,
             maxLines = 1
         )
-        Text(temperatureState(androidx.compose.ui.platform.LocalContext.current, snapshot.batteryTemperatureC), color = Color.White.copy(alpha = 0.94f), fontSize = 12.sp)
+        Text(temperatureState(androidx.compose.ui.platform.LocalContext.current, snapshot.batteryTemperatureC), color = launcherForegroundColor().copy(alpha = 0.94f), fontSize = 12.sp)
     }
 }
 
@@ -662,14 +670,14 @@ private fun RamMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: Tile
     val ratio = if (snapshot.ramTotalBytes > 0L) snapshot.ramUsedBytes.toFloat() / snapshot.ramTotalBytes else 0f
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_ram), null, Modifier.size(28.dp))
-            Text("RAM", color = Color.White, fontSize = 15.sp)
+            Image(painterResource(R.drawable.ic_monitor_ram), null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Text("RAM", color = launcherForegroundColor(), fontSize = 15.sp)
         }
         Spacer(Modifier.height(4.dp))
-        Text("%${(ratio * 100f).toInt()}", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Light, maxLines = 1)
+        Text("%${(ratio * 100f).toInt()}", color = launcherForegroundColor(), fontSize = 31.sp, fontWeight = FontWeight.Light, maxLines = 1)
         Text(
             "${bytesToGiB(snapshot.ramUsedBytes)} / ${bytesToGiB(snapshot.ramTotalBytes)} GB",
-            color = Color.White.copy(alpha = 0.96f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            color = launcherForegroundColor().copy(alpha = 0.96f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.weight(1f))
         SystemMonitorProgress(ratio, Modifier.fillMaxWidth().height(5.dp))
@@ -681,17 +689,17 @@ private fun StorageMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: 
     val ratio = if (snapshot.storageTotalBytes > 0L) snapshot.storageUsedBytes.toFloat() / snapshot.storageTotalBytes else 0f
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_storage), null, Modifier.size(27.dp))
-            Text(androidx.compose.ui.res.stringResource(R.string.storage), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Image(painterResource(R.drawable.ic_monitor_storage), null, Modifier.size(27.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Text(androidx.compose.ui.res.stringResource(R.string.storage), color = launcherForegroundColor(), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(bytesToGiB(snapshot.storageFreeBytes, 0), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Light, maxLines = 1)
-            Text(androidx.compose.ui.res.stringResource(R.string.gb_free), color = Color.White.copy(alpha = 0.96f), fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1)
+            Text(bytesToGiB(snapshot.storageFreeBytes, 0), color = launcherForegroundColor(), fontSize = 30.sp, fontWeight = FontWeight.Light, maxLines = 1)
+            Text(androidx.compose.ui.res.stringResource(R.string.gb_free), color = launcherForegroundColor().copy(alpha = 0.96f), fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1)
         }
         Text(
             androidx.compose.ui.res.stringResource(R.string.storage_usage_summary, bytesToGiB(snapshot.storageUsedBytes, 0), bytesToGiB(snapshot.storageTotalBytes, 0)),
-            color = Color.White.copy(alpha = 0.96f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            color = launcherForegroundColor().copy(alpha = 0.96f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.weight(1f))
         SystemMonitorProgress(ratio, Modifier.fillMaxWidth().height(5.dp))
@@ -716,8 +724,12 @@ private fun SystemToolTile(
     val context = LocalContext.current
     BoxWithConstraints(
         modifier
+            .liquidGlassSurface(
+                shape = LocalTileCornerShape.current,
+                normalBrush = tileBackground.brush,
+                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+            )
             .clip(LocalTileCornerShape.current)
-            .background(tileBackground.brush)
             .border(1.dp, Color.White.copy(alpha = 0.08f), LocalTileCornerShape.current)
             .clickable {
                 when (action) {
@@ -734,7 +746,7 @@ private fun SystemToolTile(
                 val bitmap = remember(action.app.packageName, action.app.icon) {
                     action.app.icon.toBitmap(120, 120).asImageBitmap()
                 }
-                Image(bitmap, contentDescription = action.app.label, modifier = Modifier.size(iconSize), contentScale = ContentScale.Fit)
+                Image(bitmap, contentDescription = action.app.label, modifier = Modifier.size(iconSize), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(launcherForegroundColor()))
             }
             SystemToolAction.Flashlight -> {
                 val glowAlpha by animateFloatAsState(
@@ -761,10 +773,10 @@ private fun SystemToolTile(
                     contentDescription = if (torchOn) androidx.compose.ui.res.stringResource(R.string.flashlight_on) else androidx.compose.ui.res.stringResource(R.string.flashlight),
                     modifier = Modifier.size(iconSize),
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(Color.White)
+                    colorFilter = ColorFilter.tint(launcherForegroundColor())
                 )
             }
-            SystemToolAction.Settings -> Text("⚙", color = Color.White, fontSize = (iconSize.value * 0.88f).sp)
+            SystemToolAction.Settings -> Text("⚙", color = launcherForegroundColor(), fontSize = (iconSize.value * 0.88f).sp)
         }
     }
 }
@@ -773,7 +785,7 @@ private fun SystemToolTile(
 internal fun SystemToolsRail(
     apps: List<LaunchableApp>,
     tileBackground: TileBackgroundOption,
-    progress: Float,
+    progress: () -> Float,
     onDismiss: () -> Unit,
     onLaunch: (LaunchableApp) -> Unit,
     onOpenSettings: () -> Unit
@@ -800,9 +812,13 @@ internal fun SystemToolsRail(
         add(SystemToolAction.Settings)
     }
 
+    LiquidGlassScreen {
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(Color(0xFF090615).copy(alpha = 0.90f * progress))
+            .then(
+                if (LocalAppearance.current.isLiquidGlass) Modifier
+                else Modifier.drawBehind { drawRect(Color(0xFF090615).copy(alpha = 0.90f * progress())) }
+            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
     ) {
         val scale = (maxHeight.value / 780f).coerceIn(0.72f, 1f)
@@ -823,8 +839,9 @@ internal fun SystemToolsRail(
                 .heightIn(max = (maxHeight - 20.dp).coerceAtLeast(1.dp))
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
-                    translationX = size.width * (1f - progress)
-                    alpha = progress.coerceIn(0f, 1f)
+                    val p = progress()
+                    translationX = size.width * (1f - p)
+                    alpha = p.coerceIn(0f, 1f)
                 }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -847,7 +864,7 @@ internal fun SystemToolsRail(
                         Box(Modifier.size(13.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.78f)))
                     }
                 }
-                Text(androidx.compose.ui.res.stringResource(R.string.system_header), color = Color.White, fontSize = (34f * scale).sp, fontWeight = FontWeight.Light, maxLines = 1)
+                Text(androidx.compose.ui.res.stringResource(R.string.system_header), color = launcherForegroundColor(), fontSize = (34f * scale).sp, fontWeight = FontWeight.Light, maxLines = 1)
             }
 
             Row(Modifier.fillMaxWidth().height(upperCardHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -864,7 +881,7 @@ internal fun SystemToolsRail(
                 Modifier.fillMaxWidth().height(toolTitleHeight).padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(androidx.compose.ui.res.stringResource(R.string.quick_tools_header), color = Color.White, fontSize = (31f * scale).sp, fontWeight = FontWeight.Light, maxLines = 1)
+                Text(androidx.compose.ui.res.stringResource(R.string.quick_tools_header), color = launcherForegroundColor(), fontSize = (31f * scale).sp, fontWeight = FontWeight.Light, maxLines = 1)
             }
 
             val useSingleToolRow = panelMaxWidth > panelMaxHeight || panelMaxWidth >= 600.dp
@@ -913,6 +930,8 @@ internal fun SystemToolsRail(
         }
     }
 }
+
+    }
 
 @Composable
 internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) {
@@ -971,13 +990,13 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Text(activeOption.placeholder, color = Color.LightGray, fontSize = 28.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                        if (query.isEmpty()) Text(activeOption.placeholder, color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 28.sp, fontWeight = FontWeight.Light, maxLines = 1)
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                            textStyle = TextStyle(color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light),
-                            cursorBrush = SolidColor(Color.White),
+                            textStyle = TextStyle(color = launcherForegroundColor(), fontSize = 28.sp, fontWeight = FontWeight.Light),
+                            cursorBrush = SolidColor(launcherForegroundColor()),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { search() })
@@ -996,7 +1015,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("✕", color = Color.White, fontSize = 18.sp)
+                            Text("✕", color = launcherForegroundColor(), fontSize = 18.sp)
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -1007,7 +1026,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                             .clickable(onClick = search),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("⌕", color = Color.White, fontSize = 24.sp)
+                        Text("⌕", color = launcherForegroundColor(), fontSize = 24.sp)
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(2.dp).background(tileBackground.brush))
@@ -1036,7 +1055,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                             ) {
                                 Text(
                                     option.shortLabel,
-                                    color = if (selected) Color.White else Color.LightGray,
+                                    color = if (selected) launcherForegroundColor() else launcherForegroundColor().copy(alpha = 0.65f),
                                     fontSize = 13.sp,
                                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Light,
                                     maxLines = 1
@@ -1068,12 +1087,12 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box(Modifier.size(38.dp).background(accent, RectangleShape), contentAlignment = Alignment.Center) {
-                                    Image(bitmap, contentDescription = app.label, modifier = Modifier.size(26.dp), contentScale = ContentScale.Fit)
+                                    Image(bitmap, contentDescription = app.label, modifier = Modifier.size(26.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(launcherForegroundColor()))
                                 }
                                 Spacer(Modifier.height(5.dp))
                                 Text(
                                     app.label,
-                                    color = Color.White,
+                                    color = launcherForegroundColor(),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Light,
                                     maxLines = 1,

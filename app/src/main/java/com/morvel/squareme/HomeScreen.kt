@@ -1,5 +1,8 @@
 package com.morvel.squareme
 
+import com.morvel.squareme.ui.liquiddroid.LiquidGlassScreen
+import com.morvel.squareme.ui.liquiddroid.liquidGlassSurface
+
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -282,6 +285,10 @@ internal fun HomeScreen(
     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
     val date = SimpleDateFormat("d MMMM EEEE", appLocale).format(now)
     val longDate = SimpleDateFormat("d MMMM yyyy EEEE", appLocale).format(now)
+    LiquidGlassScreen(drawWallpaper = false) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalLauncherForegroundColor provides liquidGlassForegroundColor(LocalAppearance.current.photo)
+    ) {
     Column(Modifier.fillMaxSize().modernOverlay().padding(horizontal = 18.dp, vertical = 28.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val gap = 8.dp
@@ -477,8 +484,15 @@ internal fun HomeScreen(
                                             modifier = Modifier.fillMaxSize()
                                         ) else if (pinned != null) {
                                         val bitmap = remember(pinned.packageName, pinned.icon) { pinned.icon.toBitmap(96, 96).asImageBitmap() }
-                                        Box(Modifier.fillMaxSize().clip(tileCornerShape).background(tileBackground.brush), contentAlignment = Alignment.Center) {
-                                            androidx.compose.foundation.Image(bitmap, pinned.label, Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                                        Box(
+                                            Modifier.fillMaxSize().liquidGlassSurface(
+                                                shape = tileCornerShape,
+                                                normalBrush = tileBackground.brush,
+                                                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+                                            ).clip(tileCornerShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            androidx.compose.foundation.Image(bitmap, pinned.label, Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()))
                                             NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
                                         }
                                     } else Box(Modifier.fillMaxSize().clip(tileCornerShape).background(Color(0xFF111111)))
@@ -575,7 +589,7 @@ internal fun HomeScreen(
             if (boundedPositions.size < tileOrder.size) {
                 Text(
                     androidx.compose.ui.res.stringResource(R.string.home_space_full),
-                    color = Color.White,
+                    color = launcherForegroundColor(),
                     fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(RoundedCornerShape(3.dp))
                         .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 6.dp)
@@ -641,5 +655,7 @@ internal fun HomeScreen(
                 dismissButton = { TextButton(onClick = { renameFolder = null }) { Text(androidx.compose.ui.res.stringResource(R.string.folder_cancel)) } }
             )
         }
+    }
+    }
     }
 }

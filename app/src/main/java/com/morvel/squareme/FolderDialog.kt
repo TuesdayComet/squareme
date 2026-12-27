@@ -193,7 +193,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                 .verticalScroll(rememberScrollState())
         ) {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name.ifBlank { context.getString(R.string.folder_default) }, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text(name.ifBlank { context.getString(R.string.folder_default) }, color = launcherForegroundColor(), fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 Box {
                     Text("●", color = folderBackdrop, fontSize = 22.sp, modifier = Modifier.clickable { showColorMenu = true }.padding(8.dp))
                     DropdownMenu(expanded = showColorMenu, onDismissRequest = { showColorMenu = false }) {
@@ -216,7 +216,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                     }
                 }
                 Box {
-                    Text("▣", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { showIconMenu = true }.padding(8.dp))
+                    Text("▣", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.clickable { showIconMenu = true }.padding(8.dp))
                     DropdownMenu(expanded = showIconMenu, onDismissRequest = { showIconMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(androidx.compose.ui.res.stringResource(R.string.folder_default_preview)) },
@@ -233,7 +233,8 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                         androidx.compose.foundation.Image(
                                             painter = androidx.compose.ui.res.painterResource(option.drawable),
                                             contentDescription = null,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(22.dp),
+                                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor())
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(if (folderIcon == option.id) "✓  ${androidx.compose.ui.res.stringResource(option.labelRes)}" else androidx.compose.ui.res.stringResource(option.labelRes))
@@ -248,7 +249,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                         }
                     }
                 }
-                Text("✎", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onRename).padding(8.dp))
+                Text("✎", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.clickable(onClick = onRename).padding(8.dp))
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val gap = 8.dp
@@ -278,7 +279,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                 edit.apply()
                             }) {
                                 Box(Modifier.fillMaxSize().clip(tileCornerShape).background(tileBackground.brush), contentAlignment = Alignment.Center) {
-                                    androidx.compose.foundation.Image(icon, contentDescription = app.label, modifier = Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                                    androidx.compose.foundation.Image(icon, contentDescription = app.label, modifier = Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()) else null)
                                     NotificationBadge(notificationCounts[app.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
                                 }
                             }

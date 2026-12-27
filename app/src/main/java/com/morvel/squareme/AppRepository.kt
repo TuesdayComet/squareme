@@ -29,7 +29,9 @@ data class LaunchableApp(
     val label: String,
     val packageName: String,
     val icon: Drawable,
-    val originalLabel: String = label
+    val originalLabel: String = label,
+    /** True only when the displayed drawable was successfully loaded from the Lawnicons pack. */
+    val isLawnicon: Boolean = false
 )
 
 object AppListRefreshSignal {
@@ -74,10 +76,17 @@ class AppRepository(private val context: Context) {
                     BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_art)
                         ?.let { BitmapDrawable(context.resources, it) }
                 } else null
-                val icon = ownIcon
-                    ?: (lawniconMap[componentKey] ?: lawniconMap[packageName])?.let(::loadLawnicon)
-                    ?: resolve.loadIcon(packageManager)
-                LaunchableApp(displayName, packageName, icon, originalName)
+                val lawnicon = if (ownIcon == null) {
+                    (lawniconMap[componentKey] ?: lawniconMap[packageName])?.let(::loadLawnicon)
+                } else null
+                val icon = ownIcon ?: lawnicon ?: resolve.loadIcon(packageManager)
+                LaunchableApp(
+                    label = displayName,
+                    packageName = packageName,
+                    icon = icon,
+                    originalLabel = originalName,
+                    isLawnicon = lawnicon != null
+                )
             }
             .sortedWith(compareBy(localeStringComparator) { it.label })
     }

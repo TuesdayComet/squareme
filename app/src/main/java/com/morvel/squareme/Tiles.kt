@@ -57,6 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.animate
@@ -86,6 +89,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.morvel.squareme.ui.liquiddroid.liquidGlassSurface
 
 @Composable
 internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, dragBounds: Rect = Rect.Zero, isDropTarget: Boolean = false, onDragPosition: (Offset?) -> Unit = {}, onTileDrag: (Boolean) -> Unit, onClick: () -> Unit, onLongPress: () -> Unit, onDrop: (Offset) -> Unit, content: @Composable () -> Unit) {
@@ -209,7 +213,7 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
 fun MetroTile(text: String, color: Color, modifier: Modifier = Modifier, size: Int = 18) {
     val inset = if (size <= 25) 2.dp else if (size >= 40) 8.dp else 14.dp
     Box(modifier.clip(LocalTileCornerShape.current).background(color).padding(inset), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, fontSize = size.sp, lineHeight = (size + 5).sp)
+        Text(text, color = launcherForegroundColor(), fontSize = size.sp, lineHeight = (size + 5).sp)
     }
 }
 
@@ -229,8 +233,11 @@ internal fun WeatherClockTile(
     val tileShape = LocalTileCornerShape.current
     if (!isLarge) {
         BoxWithConstraints(
-            modifier.clip(tileShape)
-                .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
+            modifier.liquidGlassSurface(
+                shape = tileShape,
+                normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
+                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+            ).clip(tileShape)
         ) {
             val compactPadding = if (maxWidth < 120.dp) 4.dp else 14.dp
             val clockSize = (maxHeight.value * 0.40f).coerceIn(18f, 42f).sp
@@ -243,11 +250,11 @@ internal fun WeatherClockTile(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(time, color = Color.White, fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
+                    Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         Text(weatherIcon, fontSize = iconSize, lineHeight = iconSize)
                         Spacer(Modifier.width(3.dp))
-                        Text(temperature, color = Color.White, fontSize = (clockSize.value * 0.55f).sp, maxLines = 1)
+                        Text(temperature, color = launcherForegroundColor(), fontSize = (clockSize.value * 0.55f).sp, maxLines = 1)
                     }
                 }
             } else {
@@ -256,49 +263,52 @@ internal fun WeatherClockTile(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                        Text(time, color = Color.White, fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
-                        Text(date, color = Color.White, fontSize = dateSize, maxLines = 1)
+                        Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
+                        Text(date, color = launcherForegroundColor(), fontSize = dateSize, maxLines = 1)
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                             Text(weatherIcon, fontSize = iconSize, lineHeight = iconSize)
                             Spacer(Modifier.width(4.dp))
-                            Text(temperature, color = Color.White, fontSize = (clockSize.value * 0.58f).sp, maxLines = 1)
+                            Text(temperature, color = launcherForegroundColor(), fontSize = (clockSize.value * 0.58f).sp, maxLines = 1)
                         }
-                        Text(location, color = Color.White, fontSize = dateSize, maxLines = 1)
+                        Text(location, color = launcherForegroundColor(), fontSize = dateSize, maxLines = 1)
                     }
                 }
             }
         }
     } else {
         BoxWithConstraints(
-            modifier.clip(tileShape)
-                .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
+            modifier.liquidGlassSurface(
+                shape = tileShape,
+                normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
+                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+            ).clip(tileShape)
         ) {
             val clockSize = (maxHeight.value * 0.38f).coerceIn(44f, 72f).sp
             val dateSize = (maxHeight.value * 0.105f).coerceIn(11f, 16f).sp
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
                 Box(Modifier.weight(2f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(time, color = Color.White, fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
+                    Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
                 }
                 Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         longDate,
-                        color = Color.White.copy(alpha = 0.94f),
+                        color = launcherForegroundColor().copy(alpha = 0.94f),
                         fontSize = dateSize,
                         lineHeight = (dateSize.value * 1.12f).sp,
                         maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 12.dp)
                     )
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(location, color = Color.White, fontSize = dateSize, maxLines = 1)
+                        Text(location, color = launcherForegroundColor(), fontSize = dateSize, maxLines = 1)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                             Text(weatherIcon, fontSize = (dateSize.value * 1.65f).sp, lineHeight = (dateSize.value * 1.7f).sp)
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 temperature,
-                                color = Color.White,
+                                color = launcherForegroundColor(),
                                 fontSize = (dateSize.value * 1.45f).sp,
                                 lineHeight = (dateSize.value * 1.5f).sp,
                                 maxLines = 1
@@ -315,7 +325,11 @@ internal fun WeatherClockTile(
 
 @Composable
 internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackground: TileBackgroundOption, transparentBackground: Boolean, modifier: Modifier = Modifier, onEnableAccess: () -> Unit, onOpenMediaApp: () -> Unit) {
-    Row(modifier.clip(LocalTileCornerShape.current).then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))) {
+    Row(modifier.liquidGlassSurface(
+        shape = LocalTileCornerShape.current,
+        normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
+        tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+    ).clip(LocalTileCornerShape.current)) {
         Box(
             Modifier.weight(1f).fillMaxHeight()
                 .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
@@ -324,7 +338,7 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
         ) {
             if (snapshot.artwork != null) {
                 androidx.compose.foundation.Image(snapshot.artwork.asImageBitmap(), contentDescription = androidx.compose.ui.res.stringResource(R.string.music_album_art), modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            } else Text("♫", color = Color.White.copy(alpha = 0.9f), fontSize = 48.sp)
+            } else Text("♫", color = launcherForegroundColor().copy(alpha = 0.9f), fontSize = 48.sp)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val titleSize = (maxHeight.value * 0.15f).coerceIn(10f, 18f).sp
@@ -347,10 +361,10 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
                     snapshot.hasSession -> androidx.compose.ui.res.stringResource(R.string.media_player)
                     else -> androidx.compose.ui.res.stringResource(R.string.media_player_tap_to_open)
                 }
-                Text(heading, color = Color.White, fontSize = titleSize, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
+                Text(heading, color = launcherForegroundColor(), fontSize = titleSize, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
                 Text(
                     subtitle,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = launcherForegroundColor().copy(alpha = 0.78f),
                     fontSize = artistSize,
                     maxLines = 1,
                     softWrap = false,
@@ -359,9 +373,9 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
                 )
             }
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Text("|◀", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
-                Text(if (snapshot.playing) "Ⅱ" else "▶", color = Color.White, fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
-                Text("▶|", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
+                Text("|◀", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
+                Text(if (snapshot.playing) "Ⅱ" else "▶", color = launcherForegroundColor(), fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
+                Text("▶|", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
             }
             }
         }
@@ -370,7 +384,11 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
 
 @Composable
 internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, folderIcon: String = "", modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.clip(LocalTileCornerShape.current).background(tileBackground.brush)) {
+    BoxWithConstraints(modifier.liquidGlassSurface(
+        shape = LocalTileCornerShape.current,
+        normalBrush = tileBackground.brush,
+        tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+    ).clip(LocalTileCornerShape.current)) {
         val categoryDrawable = when (folderIcon) {
             "banking" -> R.drawable.ic_folder_banking
             "games" -> R.drawable.ic_folder_games
@@ -388,18 +406,44 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                 painter = androidx.compose.ui.res.painterResource(categoryDrawable),
                 contentDescription = androidx.compose.ui.res.stringResource(R.string.folder_icon_accessibility, folderIcon),
                 modifier = Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight) * 0.58f),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White)
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor())
             )
-            // Keep the decorative top line only for folders with a category icon.
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.White.copy(alpha = 0.55f))
-            )
+            // Circular folder tiles use an upward semicircle; other shapes keep the straight line.
+            val isCircularFolder = TileCornerStyleStore.selected == TileCornerStyle.FULL &&
+                (maxWidth.value / maxHeight.value.coerceAtLeast(1f)) in 0.84f..1.18f
+            if (isCircularFolder) {
+                // Resolve the composable color before entering Canvas' non-composable draw scope.
+                val folderForegroundColor = launcherForegroundColor()
+                Canvas(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .fillMaxWidth()
+                        .aspectRatio(2f)
+                ) {
+                    val strokeWidth = 2.dp.toPx()
+                    // Draw the upper half of an ellipse, from left to right.
+                    drawArc(
+                        color = folderForegroundColor.copy(alpha = 0.55f),
+                        startAngle = -180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(size.width, size.width),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(launcherForegroundColor().copy(alpha = 0.55f))
+                )
+            }
         } else {
         val iconSize = minOf(maxWidth * 0.24f, maxHeight * 0.24f, 48.dp)
         val halfW = maxWidth / 2
@@ -411,13 +455,18 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
             Box(Modifier.offset(x = x, y = y).width(halfW).height(halfH).background(tileBackground.brush), contentAlignment = Alignment.Center) {
                 packageName?.let { name -> apps.firstOrNull { it.packageName == name }?.let { app ->
                     val icon = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
-                    androidx.compose.foundation.Image(icon, contentDescription = null, modifier = Modifier.size(iconSize))
+                    androidx.compose.foundation.Image(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize),
+                        colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()) else null
+                    )
                     NotificationBadge(notificationCounts[app.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(2.dp))
                 } }
             }
         }
-        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.38f)))
-        Box(Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp).background(Color.White.copy(alpha = 0.38f)))
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(1.dp).background(launcherForegroundColor().copy(alpha = 0.38f)))
+        Box(Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp).background(launcherForegroundColor().copy(alpha = 0.38f)))
         }
     }
 }
@@ -426,7 +475,7 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
 internal fun NotificationBadge(count: Int, modifier: Modifier = Modifier) {
     if (count > 0) {
         Box(modifier.size(21.dp).clip(CircleShape).background(Color(0xFFE52235)), contentAlignment = Alignment.Center) {
-            Text(if (count > 99) "99+" else count.toString(), color = Color.White, fontSize = if (count > 99) 8.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (count > 99) "99+" else count.toString(), color = launcherForegroundColor(), fontSize = if (count > 99) 8.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
