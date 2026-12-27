@@ -29,4 +29,4 @@ This app uses the following open-source components. They are licensed under the 
     <string name="wallpaper_manzara_gol">منظر البحيرة</string>
     <string name="wallpaper_manzara_gunbatimi">منظر الغروب</string>
     <string name="wallpaper_manzara_sakura">منظر الساكورا</string>
-</resources>
+<string name="squareme_project">مشروع Squareme</string><string name="squareme_github_description">عرض الشفرة المصدرية والمساهمة عبر GitHub.</string><string name="squareme_unlicense_notice">يُنشر Squareme بموجب The Unlicense. يمكنك استخدام هذا المشروع وتعديله ونسخه وتوزيعه بحرية.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">استخدام وتعديل ونسخ وتوزيع بحرية.</string><string name="third_party_components">مكونات مفتوحة المصدر من جهات خارجية</string><string name="apache_license_only">اقرأ النص الكامل لترخيص Apache 2.0.</string></resources>

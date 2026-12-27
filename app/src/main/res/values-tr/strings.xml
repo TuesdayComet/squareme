@@ -29,4 +29,4 @@ Bu uygulama aşağıdaki açık kaynak bileşenleri kullanır. Hepsi Apache Lice
     <string name="wallpaper_manzara_gol">Göl Manzarası</string>
     <string name="wallpaper_manzara_gunbatimi">Gün Batımı Manzarası</string>
     <string name="wallpaper_manzara_sakura">Sakura Manzarası</string>
-</resources>
+<string name="squareme_project">Squareme projesi</string><string name="squareme_github_description">Kaynak kodunu görüntüleyin ve GitHub üzerinden katkıda bulunun.</string><string name="squareme_unlicense_notice">Squareme The Unlicense lisansı altında yayımlanır. Bu projeyi özgürce kullanabilir, değiştirebilir, kopyalayabilir ve dağıtabilirsiniz.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Özgürce kullanma, değiştirme, kopyalama ve dağıtma.</string><string name="third_party_components">Üçüncü taraf açık kaynak bileşenleri</string><string name="apache_license_only">Apache License 2.0 tam metnini okuyun.</string></resources>

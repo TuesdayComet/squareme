@@ -29,4 +29,4 @@ This app uses the following open-source components. They are licensed under the 
     <string name="wallpaper_manzara_gol">Lake View</string>
     <string name="wallpaper_manzara_gunbatimi">Sunset View</string>
     <string name="wallpaper_manzara_sakura">Sakura View</string>
-</resources>
+<string name="squareme_project">Squareme project</string><string name="squareme_github_description">View the source code and contribute on GitHub.</string><string name="squareme_unlicense_notice">Squareme is released under The Unlicense. You are free to use, modify, copy, and distribute this project.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Free to use, modify, copy, and distribute.</string><string name="third_party_components">Third-party open-source components</string><string name="apache_license_only">Read the full Apache License 2.0 text.</string></resources>

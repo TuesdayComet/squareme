@@ -707,7 +707,26 @@ internal fun MetroSettingsScreen(
 
                 else -> {
                     SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.tab_about))
-                    SettingsOption(androidx.compose.ui.res.stringResource(R.string.licenses), androidx.compose.ui.res.stringResource(R.string.open_source_credits), "©", accent = selected.brush) { showLicenses = true }
+                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.squareme_project))
+                    AboutLinkCard(
+                        title = "Squareme",
+                        subtitle = androidx.compose.ui.res.stringResource(R.string.squareme_github_description),
+                        url = "https://github.com/TuesdayComet/squareme"
+                    )
+                    Text(androidx.compose.ui.res.stringResource(R.string.squareme_unlicense_notice), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    AboutLinkCard(
+                        title = androidx.compose.ui.res.stringResource(R.string.the_unlicense),
+                        subtitle = androidx.compose.ui.res.stringResource(R.string.unlicense_summary),
+                        url = "https://unlicense.org/"
+                    )
+
+                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.third_party_components))
+                    AboutLinkCard("Lawnicons", "Lawnchair team and contributors · Apache License 2.0", "https://github.com/LawnchairLauncher/lawnicons")
+                    AboutLinkCard("AndroidSVG", "Paul LeBeau / Cave Rock Software Ltd. · Apache License 2.0", "https://github.com/BigBadaboom/androidsvg")
+                    AboutLinkCard("Jetpack Compose and AndroidX", "Android Open Source Project contributors · Apache License 2.0", "https://developer.android.com/jetpack")
+                    AboutLinkCard("LiquidDroid", "Niladri Hazra · Apache License 2.0", "https://github.com/NiladriHazra/LiquidDroid")
+                    Spacer(Modifier.height(12.dp))
+                    SettingsOption(androidx.compose.ui.res.stringResource(R.string.licenses), androidx.compose.ui.res.stringResource(R.string.apache_license_only), "©", accent = selected.brush) { showLicenses = true }
                     Spacer(Modifier.height(20.dp))
                     SettingsHint(androidx.compose.ui.res.stringResource(R.string.home_tile_help))
                 }
@@ -773,9 +792,9 @@ internal fun MetroSettingsScreen(
             title = { Text(androidx.compose.ui.res.stringResource(R.string.licenses), fontSize = 26.sp, fontWeight = FontWeight.Light) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.licenses_notice), fontSize = 13.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Text(APACHE_2_0_TEXT, fontSize = 11.sp, color = Color.Gray)
+                    Text("Apache License, Version 2.0", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    Text(APACHE_2_0_TEXT, fontSize = 12.sp, lineHeight = 17.sp, color = Color.LightGray)
                 }
             },
             confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(androidx.compose.ui.res.stringResource(R.string.close)) } }
@@ -1071,6 +1090,25 @@ internal fun MetroSettingsScreen(
 /** Row and card surface: translucent black in Modern mode and dark gray in Classic mode. */
 @Composable
 private fun surfaceColor(): Color = if (LocalAppearance.current.isModern) Color(0x8C000000) else Color(0xFF1C1C1C)
+
+@Composable
+private fun AboutLinkCard(title: String, subtitle: String, url: String) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth()
+            .background(surfaceColor())
+            .border(1.dp, Color.White.copy(alpha = 0.10f))
+            .clickable {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            }
+            .padding(12.dp)
+    ) {
+        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(subtitle, color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+        Text(url, color = Color(0xFF9CCBFF), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+    }
+    Spacer(Modifier.height(5.dp))
+}
 
 @Composable
 private fun ModeCard(title: String, summary: String, isSelected: Boolean, accent: Brush, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
