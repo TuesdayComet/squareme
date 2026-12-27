@@ -81,6 +81,7 @@ Squareme uses several open-source projects and libraries:
 - [Lawnicons](https://github.com/LawnchairLauncher/lawnicons) — Lawnchair team and contributors (Apache License 2.0)
 - [AndroidSVG](https://github.com/BigBadaboom/androidsvg) — Paul LeBeau / Cave Rock Software (Apache License 2.0)
 - [Jetpack Compose and AndroidX](https://github.com/androidx/androidx) — Android Open Source Project contributors (Apache License 2.0)
+- [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) — Niladri Hazra (Apache License 2.0)
 
 Third-party components and assets remain subject to their respective licenses and attribution requirements.
 
