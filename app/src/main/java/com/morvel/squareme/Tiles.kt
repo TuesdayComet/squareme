@@ -594,7 +594,7 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
         ) {
             if (snapshot.artwork != null) {
                 androidx.compose.foundation.Image(snapshot.artwork.asImageBitmap(), contentDescription = androidx.compose.ui.res.stringResource(R.string.music_album_art), modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            } else Text("♫", color = launcherForegroundColor().copy(alpha = 0.9f), fontSize = 48.sp)
+            } else Text("♫", color = tileIconTint(tileBackground), fontSize = 48.sp)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val titleSize = (maxHeight.value * 0.15f).coerceIn(10f, 18f).sp
@@ -629,9 +629,10 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
                 )
             }
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Text("|◀", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
-                Text(if (snapshot.playing) "Ⅱ" else "▶", color = launcherForegroundColor(), fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
-                Text("▶|", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
+                val mediaIconTint = tileIconTint(tileBackground)
+                Text("|◀", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
+                Text(if (snapshot.playing) "Ⅱ" else "▶", color = mediaIconTint, fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
+                Text("▶|", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
             }
             }
         }
@@ -640,6 +641,7 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
 
 @Composable
 internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, folderIcon: String = "", modifier: Modifier = Modifier) {
+    val iconTint = tileIconTint(tileBackground)
     BoxWithConstraints(modifier.liquidGlassSurface(
         shape = LocalTileCornerShape.current,
         normalBrush = tileBackground.brush,
@@ -662,7 +664,7 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                 painter = androidx.compose.ui.res.painterResource(categoryDrawable),
                 contentDescription = androidx.compose.ui.res.stringResource(R.string.folder_icon_accessibility, folderIcon),
                 modifier = Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight) * 0.58f),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor())
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(iconTint)
             )
             // Circular folder tiles use an upward semicircle; other shapes keep the straight line.
             val isCircularFolder = TileCornerStyleStore.selected == TileCornerStyle.FULL &&
@@ -715,14 +717,14 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                         icon,
                         contentDescription = null,
                         modifier = Modifier.size(iconSize),
-                        colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()) else null
+                        colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
                     )
                     NotificationBadge(notificationCounts[app.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(2.dp))
                 } }
             }
         }
-        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(1.dp).background(launcherForegroundColor().copy(alpha = 0.38f)))
-        Box(Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp).background(launcherForegroundColor().copy(alpha = 0.38f)))
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(1.dp).background(iconTint.copy(alpha = 0.38f)))
+        Box(Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp).background(iconTint.copy(alpha = 0.38f)))
         }
     }
 }

@@ -234,7 +234,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                             painter = androidx.compose.ui.res.painterResource(option.drawable),
                                             contentDescription = null,
                                             modifier = Modifier.size(22.dp),
-                                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor())
+                                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground))
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(if (folderIcon == option.id) "✓  ${androidx.compose.ui.res.stringResource(option.labelRes)}" else androidx.compose.ui.res.stringResource(option.labelRes))
@@ -279,7 +279,13 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                 edit.apply()
                             }) {
                                 Box(Modifier.fillMaxSize().clip(tileCornerShape).background(tileBackground.brush), contentAlignment = Alignment.Center) {
-                                    androidx.compose.foundation.Image(icon, contentDescription = app.label, modifier = Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()) else null)
+                                    androidx.compose.foundation.Image(
+                                        icon,
+                                        contentDescription = app.label,
+                                        modifier = Modifier.size(appIconSize),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground)) else null
+                                    )
                                     NotificationBadge(notificationCounts[app.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
                                 }
                             }

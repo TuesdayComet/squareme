@@ -105,24 +105,6 @@ private fun drawerSurfaceColor(accent: Color, base: Color = Color(0xFF17141A), a
     )
 }
 
-/** Derives a readable, hue-related Lawnicons tint from the selected Liquid Glass palette. */
-private fun liquidDrawerIconTint(accent: Color): Color {
-    val luminance = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
-    return if (luminance > 0.52f) {
-        Color(
-            red = accent.red * 0.34f,
-            green = accent.green * 0.34f,
-            blue = accent.blue * 0.34f
-        )
-    } else {
-        Color(
-            red = accent.red + (1f - accent.red) * 0.72f,
-            green = accent.green + (1f - accent.green) * 0.72f,
-            blue = accent.blue + (1f - accent.blue) * 0.72f
-        )
-    }
-}
-
 @Composable
 internal fun AppDrawerScreen(
     apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, showSettings: Boolean,
@@ -138,8 +120,7 @@ internal fun AppDrawerScreen(
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     val themeAccent = tileBackground.colors.first()
-    val appearance = LocalAppearance.current
-    val liquidIconTint = remember(themeAccent) { liquidDrawerIconTint(themeAccent) }
+    val iconTint = tileIconTint(tileBackground)
     val drawerSurface = remember(themeAccent) { drawerSurfaceColor(themeAccent, amount = 0.24f) }
     val drawerSurfaceRaised = remember(themeAccent) { drawerSurfaceColor(themeAccent, base = Color(0xFF211B24), amount = 0.30f) }
     val drawerBorder = themeAccent.copy(alpha = 0.55f)
@@ -245,7 +226,7 @@ internal fun AppDrawerScreen(
                 )
             }
             Box(Modifier.size(48.dp).background(tileBackground.brush).border(1.dp, launcherForegroundColor().copy(alpha = 0.35f), RoundedCornerShape(0.dp)).clickable(onClick = onOpenSettings), contentAlignment = Alignment.Center) {
-                Text("⚙", color = launcherForegroundColor(), fontSize = 23.sp)
+                Text("⚙", color = iconTint, fontSize = 23.sp)
             }
         }
         Text(androidx.compose.ui.res.stringResource(R.string.drawer_instruction), color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
@@ -292,9 +273,13 @@ internal fun AppDrawerScreen(
                                 }.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(48, 48).asImageBitmap() }
                                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(tileBackground.brush), contentAlignment = Alignment.Center) {
-                                        androidx.compose.foundation.Image(bitmap, contentDescription = app.label, modifier = Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(
-                                            if (appearance.isLiquidGlass) liquidIconTint else launcherForegroundColor()
-                                        ) else null)
+                                        androidx.compose.foundation.Image(
+                                            bitmap,
+                                            contentDescription = app.label,
+                                            modifier = Modifier.size(28.dp),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                            colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
+                                        )
                                     }
                                     Spacer(Modifier.width(14.dp))
                                     Text(app.label, color = launcherForegroundColor(), fontSize = 18.sp)

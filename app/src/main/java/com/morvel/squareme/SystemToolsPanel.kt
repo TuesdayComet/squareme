@@ -623,9 +623,10 @@ private fun SystemMonitorCard(
 
 @Composable
 private fun BatteryMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: TileBackgroundOption, modifier: Modifier = Modifier) {
+    val iconTint = tileIconTint(tileBackground)
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_battery), null, Modifier.size(30.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Image(painterResource(R.drawable.ic_monitor_battery), null, Modifier.size(30.dp), colorFilter = ColorFilter.tint(iconTint))
             Text(androidx.compose.ui.res.stringResource(R.string.battery), color = launcherForegroundColor(), fontSize = 15.sp)
         }
         Spacer(Modifier.height(2.dp))
@@ -648,9 +649,10 @@ private fun BatteryMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: 
 
 @Composable
 private fun TemperatureMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: TileBackgroundOption, modifier: Modifier = Modifier) {
+    val iconTint = tileIconTint(tileBackground)
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_temperature), null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Image(painterResource(R.drawable.ic_monitor_temperature), null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(iconTint))
             Text(androidx.compose.ui.res.stringResource(R.string.temperature), color = launcherForegroundColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(2.dp))
@@ -667,10 +669,11 @@ private fun TemperatureMonitorCard(snapshot: SystemMonitorSnapshot, tileBackgrou
 
 @Composable
 private fun RamMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: TileBackgroundOption, modifier: Modifier = Modifier) {
+    val iconTint = tileIconTint(tileBackground)
     val ratio = if (snapshot.ramTotalBytes > 0L) snapshot.ramUsedBytes.toFloat() / snapshot.ramTotalBytes else 0f
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_ram), null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Image(painterResource(R.drawable.ic_monitor_ram), null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(iconTint))
             Text("RAM", color = launcherForegroundColor(), fontSize = 15.sp)
         }
         Spacer(Modifier.height(4.dp))
@@ -686,10 +689,11 @@ private fun RamMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: Tile
 
 @Composable
 private fun StorageMonitorCard(snapshot: SystemMonitorSnapshot, tileBackground: TileBackgroundOption, modifier: Modifier = Modifier) {
+    val iconTint = tileIconTint(tileBackground)
     val ratio = if (snapshot.storageTotalBytes > 0L) snapshot.storageUsedBytes.toFloat() / snapshot.storageTotalBytes else 0f
     SystemMonitorCard(tileBackground, modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.ic_monitor_storage), null, Modifier.size(27.dp), colorFilter = ColorFilter.tint(launcherForegroundColor()))
+            Image(painterResource(R.drawable.ic_monitor_storage), null, Modifier.size(27.dp), colorFilter = ColorFilter.tint(iconTint))
             Text(androidx.compose.ui.res.stringResource(R.string.storage), color = launcherForegroundColor(), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(4.dp))
@@ -722,6 +726,7 @@ private fun SystemToolTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val iconTint = tileIconTint(tileBackground)
     BoxWithConstraints(
         modifier
             .liquidGlassSurface(
@@ -746,7 +751,13 @@ private fun SystemToolTile(
                 val bitmap = remember(action.app.packageName, action.app.icon) {
                     action.app.icon.toBitmap(120, 120).asImageBitmap()
                 }
-                Image(bitmap, contentDescription = action.app.label, modifier = Modifier.size(iconSize), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(launcherForegroundColor()))
+                Image(
+                    bitmap,
+                    contentDescription = action.app.label,
+                    modifier = Modifier.size(iconSize),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = if (action.app.isLawnicon) ColorFilter.tint(iconTint) else null
+                )
             }
             SystemToolAction.Flashlight -> {
                 val glowAlpha by animateFloatAsState(
@@ -773,10 +784,10 @@ private fun SystemToolTile(
                     contentDescription = if (torchOn) androidx.compose.ui.res.stringResource(R.string.flashlight_on) else androidx.compose.ui.res.stringResource(R.string.flashlight),
                     modifier = Modifier.size(iconSize),
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(launcherForegroundColor())
+                    colorFilter = ColorFilter.tint(iconTint)
                 )
             }
-            SystemToolAction.Settings -> Text("⚙", color = launcherForegroundColor(), fontSize = (iconSize.value * 0.88f).sp)
+            SystemToolAction.Settings -> Text("⚙", color = iconTint, fontSize = (iconSize.value * 0.88f).sp)
         }
     }
 }
@@ -942,7 +953,7 @@ internal fun SystemToolsRail(
     }
 
 @Composable
-internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) {
+internal fun WebSearchOverlay(apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     val searchConfigVersion by SearchConfigSignal.version.collectAsState()
@@ -952,8 +963,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
     var activeKey by remember(prefs, options) { mutableStateOf(readActiveSearchKey(prefs, options)) }
     val activeOption = options.firstOrNull { it.key == activeKey } ?: options.first()
 
-    val tileBackground = remember(prefs) { initialTileBackground(prefs) }
-    val accent = tileBackground.colors.first()
+    val iconTint = tileIconTint(tileBackground)
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }
@@ -1034,7 +1044,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                             .clickable(onClick = search),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("⌕", color = launcherForegroundColor(), fontSize = 24.sp)
+                        Text("⌕", color = iconTint, fontSize = 24.sp)
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(2.dp).background(tileBackground.brush))
@@ -1063,7 +1073,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                             ) {
                                 Text(
                                     option.shortLabel,
-                                    color = if (selected) launcherForegroundColor() else launcherForegroundColor().copy(alpha = 0.65f),
+                                    color = if (selected) iconTint else launcherForegroundColor().copy(alpha = 0.65f),
                                     fontSize = 13.sp,
                                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Light,
                                     maxLines = 1
@@ -1094,8 +1104,14 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, onDismiss: () -> Unit) 
                                     .padding(vertical = 8.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Box(Modifier.size(38.dp).background(accent, RectangleShape), contentAlignment = Alignment.Center) {
-                                    Image(bitmap, contentDescription = app.label, modifier = Modifier.size(26.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(launcherForegroundColor()))
+                                Box(Modifier.size(38.dp).background(tileBackground.brush, RectangleShape), contentAlignment = Alignment.Center) {
+                                    Image(
+                                        bitmap,
+                                        contentDescription = app.label,
+                                        modifier = Modifier.size(26.dp),
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = if (app.isLawnicon) ColorFilter.tint(iconTint) else null
+                                    )
                                 }
                                 Spacer(Modifier.height(5.dp))
                                 Text(

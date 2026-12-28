@@ -517,7 +517,13 @@ internal fun HomeScreen(
                                             ).clip(tileCornerShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            androidx.compose.foundation.Image(bitmap, pinned.label, Modifier.size(appIconSize), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()))
+                                            androidx.compose.foundation.Image(
+                                                bitmap,
+                                                pinned.label,
+                                                Modifier.size(appIconSize),
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                                colorFilter = if (pinned.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground)) else null
+                                            )
                                             NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
                                         }
                                     } else Box(Modifier.fillMaxSize().clip(tileCornerShape).background(Color(0xFF111111)))

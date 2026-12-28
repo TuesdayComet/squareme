@@ -409,7 +409,7 @@ fun LauncherApp(repository: AppRepository) {
                 }
             )
         }
-        if (showSearchOverlay) WebSearchOverlay(apps = apps, onDismiss = { showSearchOverlay = false })
+        if (showSearchOverlay) WebSearchOverlay(apps = apps, tileBackground = tileLook, onDismiss = { showSearchOverlay = false })
     }
     }
 }

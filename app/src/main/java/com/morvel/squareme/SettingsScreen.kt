@@ -572,7 +572,13 @@ internal fun MetroSettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
-                                        Image(bitmap, contentDescription = app.label, modifier = Modifier.size(26.dp), contentScale = ContentScale.Fit)
+                                        Image(
+                                            bitmap,
+                                            contentDescription = app.label,
+                                            modifier = Modifier.size(26.dp),
+                                            contentScale = ContentScale.Fit,
+                                            colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(selected)) else null
+                                        )
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Text(app.label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
@@ -912,7 +918,13 @@ internal fun MetroSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(Modifier.size(38.dp).background(selected.brush), contentAlignment = Alignment.Center) {
-                                Image(bitmap, contentDescription = app.label, modifier = Modifier.size(24.dp), contentScale = ContentScale.Fit)
+                                Image(
+                                    bitmap,
+                                    contentDescription = app.label,
+                                    modifier = Modifier.size(24.dp),
+                                    contentScale = ContentScale.Fit,
+                                    colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(selected)) else null
+                                )
                             }
                             Spacer(Modifier.width(12.dp))
                             Text(app.label, color = Color.White, fontSize = 16.sp, maxLines = 1)
@@ -1089,11 +1101,17 @@ internal fun MetroSettingsScreen(
                                     .border(2.dp, if (isHidden) Color.White else Color.Gray),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (isHidden) Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                if (isHidden) Text("✓", color = tileIconTint(selected), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(12.dp))
                             Box(Modifier.size(36.dp).background(selected.brush), contentAlignment = Alignment.Center) {
-                                Image(bitmap, contentDescription = app.label, modifier = Modifier.size(24.dp), contentScale = ContentScale.Fit)
+                                Image(
+                                    bitmap,
+                                    contentDescription = app.label,
+                                    modifier = Modifier.size(24.dp),
+                                    contentScale = ContentScale.Fit,
+                                    colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(selected)) else null
+                                )
                             }
                             Spacer(Modifier.width(12.dp))
                             Text(app.label, color = Color.White, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))

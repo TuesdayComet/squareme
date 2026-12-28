@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -198,6 +199,109 @@ private fun computeForegroundColor(photo: ImageBitmap?): Color {
 internal fun launcherForegroundColor(): Color {
     val appearance = LocalAppearance.current
     return if (appearance.isLiquidGlass) liquidGlassForegroundColor(appearance.photo) else Color.White
+}
+
+/**
+ * Builds a hue-preserving icon tint from the selected tile palette.
+ * Light tile colors produce a darker shade of the same hue; dark tile colors
+ * produce a lighter shade. Transparent palettes fall back to the wallpaper-aware
+ * launcher foreground color.
+ */
+private fun relativeLuminance(color: Color): Float {
+    fun linear(channel: Float): Float = if (channel <= 0.04045f) channel / 12.92f
+        else Math.pow(((channel + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    return 0.2126f * linear(color.red) + 0.7152f * linear(color.green) + 0.0722f * linear(color.blue)
+}
+
+private data class IconHsl(val hue: Float, val saturation: Float, val lightness: Float)
+
+private fun toIconHsl(color: Color): IconHsl {
+    val red = color.red
+    val green = color.green
+    val blue = color.blue
+    val maximum = maxOf(red, green, blue)
+    val minimum = minOf(red, green, blue)
+    val delta = maximum - minimum
+    val lightness = (maximum + minimum) / 2f
+    if (delta <= 0.00001f) return IconHsl(0f, 0f, lightness)
+
+    val saturation = delta / (1f - kotlin.math.abs(2f * lightness - 1f)).coerceAtLeast(0.00001f)
+    val hue = when (maximum) {
+        red -> ((green - blue) / delta) % 6f
+        green -> (blue - red) / delta + 2f
+        else -> (red - green) / delta + 4f
+    }.let { (it / 6f + 1f) % 1f }
+    return IconHsl(hue, saturation, lightness)
+}
+
+private fun fromIconHsl(hue: Float, saturation: Float, lightness: Float): Color {
+    val c = (1f - kotlin.math.abs(2f * lightness - 1f)) * saturation
+    val hueSector = hue * 6f
+    val x = c * (1f - kotlin.math.abs(hueSector % 2f - 1f))
+    val (red, green, blue) = when {
+        hueSector < 1f -> Triple(c, x, 0f)
+        hueSector < 2f -> Triple(x, c, 0f)
+        hueSector < 3f -> Triple(0f, c, x)
+        hueSector < 4f -> Triple(0f, x, c)
+        hueSector < 5f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    val m = lightness - c / 2f
+    return Color(red + m, green + m, blue + m, 1f)
+}
+
+private fun iconContrastRatio(first: Color, second: Color): Float {
+    val a = relativeLuminance(first)
+    val b = relativeLuminance(second)
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
+
+private fun paletteIconColor(tileBackground: TileBackgroundOption, transparentFallback: Color): Color {
+    val visibleColors = tileBackground.colors.filter { it.alpha > 0.02f }
+    if (visibleColors.isEmpty()) return transparentFallback
+
+    // The midpoint gives gradients a stable representative hue and brightness.
+    val background = Color(
+        red = visibleColors.map { it.red }.average().toFloat(),
+        green = visibleColors.map { it.green }.average().toFloat(),
+        blue = visibleColors.map { it.blue }.average().toFloat(),
+        alpha = 1f
+    )
+    // Choose the light/dark direction that performs best across every stop in a gradient.
+    fun worstContrast(icon: Color): Float = visibleColors.minOf { iconContrastRatio(icon, it) }
+    val blackContrast = worstContrast(Color.Black)
+    val whiteContrast = worstContrast(Color.White)
+    val targetLightness = blackContrast >= whiteContrast
+    val targetContrast = minOf(4.5f, maxOf(blackContrast, whiteContrast))
+    val sourceHsl = toIconHsl(background)
+    // Strengthen already-coloured palettes so pastel greens become recognizably
+    // dark green rather than gray. Neutral palettes remain neutral.
+    val iconSaturation = if (sourceHsl.saturation >= 0.08f) maxOf(sourceHsl.saturation, 0.62f) else 0f
+
+    fun candidateAt(lightness: Float): Color =
+        fromIconHsl(sourceHsl.hue, iconSaturation, lightness.coerceIn(0f, 1f))
+
+    // Find the lightest dark-tint or darkest light-tint that reaches the best
+    // available contrast across every gradient stop.
+    var low = if (targetLightness) 0f else sourceHsl.lightness
+    var high = if (targetLightness) sourceHsl.lightness else 1f
+    repeat(24) {
+        val middle = (low + high) / 2f
+        if (worstContrast(candidateAt(middle)) >= targetContrast) {
+            if (targetLightness) low = middle else high = middle
+        } else {
+            if (targetLightness) high = middle else low = middle
+        }
+    }
+    return candidateAt(if (targetLightness) low else high)
+}
+
+@Composable
+internal fun tileIconTint(tileBackground: TileBackgroundOption): Color {
+    val fallback = launcherForegroundColor()
+    return remember(tileBackground, fallback) {
+        paletteIconColor(tileBackground, fallback)
+    }
 }
 
 
