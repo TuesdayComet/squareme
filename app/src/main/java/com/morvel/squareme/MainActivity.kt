@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         MediaPlaybackStore.refreshAccess(this)
+        Turnstile.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {

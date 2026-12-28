@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -106,6 +107,8 @@ internal fun MetroSettingsScreen(
     weatherLocation: String,
     weatherTemperature: String,
     weatherBackgroundMode: String,
+    weatherWidgetStyle: String,
+    onWeatherWidgetStyleChanged: (String) -> Unit,
     clockWidgetEnabled: Boolean,
     musicWidgetEnabled: Boolean,
     onWeatherLocationSelected: (WeatherPlace) -> Unit,
@@ -417,89 +420,136 @@ internal fun MetroSettingsScreen(
                         }
                     }
 
-                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.clock_widget_section))
-                    SettingsToggle(androidx.compose.ui.res.stringResource(R.string.clock_weather_widget), androidx.compose.ui.res.stringResource(R.string.clock_weather_widget_summary), clockWidgetEnabled, selected.brush) { on ->
-                        prefs.edit().putBoolean("clock_widget_enabled", on).apply()
-                        onClockWidgetChanged(on)
-                    }
-                    if (clockWidgetEnabled) {
-                        Spacer(Modifier.height(12.dp))
-                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.weather_location_hint))
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(androidx.compose.ui.res.stringResource(R.string.city_district), color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                        Box(Modifier.fillMaxWidth()) {
-                            BasicTextField(
-                                value = locationDraft,
-                                onValueChange = {
-                                    locationDraft = it
-                                    locationMenuExpanded = true
-                                },
-                                singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
-                                cursorBrush = Brush.linearGradient(listOf(Color.White, Color.White)),
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(surfaceColor())
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f))
-                                    .padding(horizontal = 12.dp, vertical = 13.dp)
-                            )
-                            DropdownMenu(
-                                expanded = locationMenuExpanded && locationResults.isNotEmpty(),
-                                onDismissRequest = { locationMenuExpanded = false },
-                                modifier = Modifier.fillMaxWidth(0.92f).background(Color(0xFF252525))
+                    SettingsSectionTitle("Seçenekler")
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val optionSize = ((maxWidth - 16.dp) / 3).coerceAtMost(108.dp)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                        ) {
+                            SquareSettingChoice(
+                                title = if (weatherBackgroundMode == "system") "Sistem Rengi" else "Şeffaf",
+                                isSelected = weatherBackgroundMode == "system",
+                                accent = selected.brush,
+                                modifier = Modifier.size(optionSize)
                             ) {
-                                locationResults.forEach { place ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(place.name, color = Color.White, fontSize = 15.sp)
-                                                val subtitle = listOf(place.admin1, place.country).filter { it.isNotBlank() }.distinct().joinToString(", ")
-                                                if (subtitle.isNotBlank()) Text(subtitle, color = Color.LightGray, fontSize = 11.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            locationDraft = place.name
-                                            locationMenuExpanded = false
-                                            locationResults = emptyList()
-                                            prefs.edit()
-                                                .putString("weather_location", place.name)
-                                                .putString("weather_latitude", place.latitude.toString())
-                                                .putString("weather_longitude", place.longitude.toString())
-                                                .apply()
-                                            onWeatherLocationSelected(place)
-                                        }
-                                    )
-                                }
+                                val next = if (weatherBackgroundMode == "system") "transparent" else "system"
+                                prefs.edit().putString("weather_background_mode", next).apply()
+                                onWeatherBackgroundChanged(next)
                             }
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            when {
-                                locationSearchLoading -> androidx.compose.ui.res.stringResource(R.string.locations_searching)
-                                locationDraft.trim().length >= 2 && locationDraft.trim() != weatherLocation && locationResults.isEmpty() -> androidx.compose.ui.res.stringResource(R.string.no_locations_found)
-                                else -> androidx.compose.ui.res.stringResource(R.string.selected_location, weatherLocation)
-                            },
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
-                    }
-                        Spacer(Modifier.height(14.dp))
-                        Text(androidx.compose.ui.res.stringResource(R.string.tile_background), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            IconPackChoice(androidx.compose.ui.res.stringResource(R.string.system_color), androidx.compose.ui.res.stringResource(R.string.use_selected_tile_color), weatherBackgroundMode == "system", selected.brush) {
-                                prefs.edit().putString("weather_background_mode", "system").apply()
-                                onWeatherBackgroundChanged("system")
+                            SquareSettingChoice(
+                                title = androidx.compose.ui.res.stringResource(R.string.music_widget),
+                                isSelected = musicWidgetEnabled,
+                                accent = selected.brush,
+                                modifier = Modifier.size(optionSize)
+                            ) {
+                                val next = !musicWidgetEnabled
+                                prefs.edit().putBoolean("music_widget_enabled", next).apply()
+                                onMusicWidgetChanged(next)
                             }
-                            IconPackChoice(androidx.compose.ui.res.stringResource(R.string.transparent), androidx.compose.ui.res.stringResource(R.string.remove_tile_background), weatherBackgroundMode == "transparent", selected.brush) {
-                                prefs.edit().putString("weather_background_mode", "transparent").apply()
-                                onWeatherBackgroundChanged("transparent")
+                            SquareSettingChoice(
+                                title = "Saat / Hava",
+                                isSelected = clockWidgetEnabled,
+                                accent = selected.brush,
+                                modifier = Modifier.size(optionSize)
+                            ) {
+                                val next = !clockWidgetEnabled
+                                prefs.edit().putBoolean("clock_widget_enabled", next).apply()
+                                onClockWidgetChanged(next)
                             }
                         }
                     }
 
-                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.music_widget_section))
-                    SettingsToggle(androidx.compose.ui.res.stringResource(R.string.music_widget), androidx.compose.ui.res.stringResource(R.string.music_widget_summary), musicWidgetEnabled, selected.brush) { on ->
-                        prefs.edit().putBoolean("music_widget_enabled", on).apply()
-                        onMusicWidgetChanged(on)
+                    if (clockWidgetEnabled) {
+                        Spacer(Modifier.height(12.dp))
+                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.weather_location_hint))
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(androidx.compose.ui.res.stringResource(R.string.city_district), color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            Box(Modifier.fillMaxWidth()) {
+                                BasicTextField(
+                                    value = locationDraft,
+                                    onValueChange = {
+                                        locationDraft = it
+                                        locationMenuExpanded = true
+                                    },
+                                    singleLine = true,
+                                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
+                                    cursorBrush = Brush.linearGradient(listOf(Color.White, Color.White)),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(surfaceColor())
+                                        .border(1.dp, Color.White.copy(alpha = 0.15f))
+                                        .padding(horizontal = 12.dp, vertical = 13.dp)
+                                )
+                                DropdownMenu(
+                                    expanded = locationMenuExpanded && locationResults.isNotEmpty(),
+                                    onDismissRequest = { locationMenuExpanded = false },
+                                    modifier = Modifier.fillMaxWidth(0.92f).background(Color(0xFF252525))
+                                ) {
+                                    locationResults.forEach { place ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(place.name, color = Color.White, fontSize = 15.sp)
+                                                    val subtitle = listOf(place.admin1, place.country).filter { it.isNotBlank() }.distinct().joinToString(", ")
+                                                    if (subtitle.isNotBlank()) Text(subtitle, color = Color.LightGray, fontSize = 11.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                locationDraft = place.name
+                                                locationMenuExpanded = false
+                                                locationResults = emptyList()
+                                                prefs.edit()
+                                                    .putString("weather_location", place.name)
+                                                    .putString("weather_latitude", place.latitude.toString())
+                                                    .putString("weather_longitude", place.longitude.toString())
+                                                    .apply()
+                                                onWeatherLocationSelected(place)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                when {
+                                    locationSearchLoading -> androidx.compose.ui.res.stringResource(R.string.locations_searching)
+                                    locationDraft.trim().length >= 2 && locationDraft.trim() != weatherLocation && locationResults.isEmpty() -> androidx.compose.ui.res.stringResource(R.string.no_locations_found)
+                                    else -> androidx.compose.ui.res.stringResource(R.string.selected_location, weatherLocation)
+                                },
+                                color = Color.Gray,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("Widget style", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        val styles = listOf(
+                            "Metro Classic" to "classic",
+                            "Liquid Glass" to "glass",
+                            "Split Dashboard" to "split",
+                            "Glassmorphism" to "glassmorphism",
+                            "Swiss Typography" to "swiss",
+                            "Cyberpunk" to "cyber",
+                            "Retro Flip Clock" to "flip",
+                            "Bento Grid" to "bento",
+                            "Soft Pastel" to "pastel"
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            styles.forEach { (label, value) ->
+                                SquareSettingChoice(
+                                    title = label,
+                                    isSelected = weatherWidgetStyle == value,
+                                    accent = selected.brush,
+                                    modifier = Modifier.size(108.dp)
+                                ) {
+                                    prefs.edit().putString("weather_widget_style", value).apply()
+                                    onWeatherWidgetStyleChanged(value)
+                                }
+                            }
+                        }
                     }
                     SettingsHint(androidx.compose.ui.res.stringResource(R.string.media_access_general_hint))
                 }
@@ -595,15 +645,19 @@ internal fun MetroSettingsScreen(
                     }
 
                     SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.swipe_up_search_buttons))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         SearchProvider.optionalProviders.forEach { option ->
-                            SettingsToggle(
+                            SquareSettingChoice(
                                 title = androidx.compose.ui.res.stringResource(option.titleRes),
-                                summary = androidx.compose.ui.res.stringResource(option.summaryRes),
-                                checked = option in enabledBuiltIns,
-                                accent = selected.brush
-                            ) { checked ->
-                                setBuiltInProviderEnabled(prefs, option, checked)
+                                isSelected = option in enabledBuiltIns,
+                                accent = selected.brush,
+                                modifier = Modifier.size(108.dp)
+                            ) {
+                                setBuiltInProviderEnabled(prefs, option, option !in enabledBuiltIns)
                             }
                         }
                     }
@@ -1113,16 +1167,33 @@ private fun AboutLinkCard(title: String, subtitle: String, url: String) {
 @Composable
 private fun ModeCard(title: String, summary: String, isSelected: Boolean, accent: Brush, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        modifier.height(96.dp)
-            .then(if (isSelected) Modifier.background(accent) else Modifier.background(surfaceColor()))
-            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.12f))
-            .clickable(enabled = enabled, onClick = onClick).padding(14.dp)
+        modifier.aspectRatio(1f)
+            .then(if (isSelected) Modifier.background(accent) else Modifier.background(Color.Transparent))
+            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.32f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 8.dp)
     ) {
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
-            Text(summary, color = if (isSelected) Color.White.copy(alpha = 0.9f) else Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(
+                title,
+                color = if (enabled) Color.White else Color.Gray,
+                fontSize = 14.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2
+            )
+            Text(
+                summary,
+                color = if (isSelected) Color.White.copy(alpha = 0.88f) else Color.LightGray,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 3,
+                modifier = Modifier.padding(top = 5.dp)
+            )
         }
-        if (isSelected) Text("✓", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd))
+        if (isSelected) Text("✓", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -1210,6 +1281,27 @@ private fun MetroSlider(value: Float, max: Float, accent: Color, modifier: Modif
 }
 
 @Composable
+private fun WeatherWidgetStyleChoice(title: String, value: String, selectedValue: String, accent: Brush, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(surfaceColor())
+            .border(1.dp, Color.White.copy(alpha = 0.10f))
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(22.dp)
+                .then(if (selectedValue == value) Modifier.background(accent) else Modifier)
+                .border(2.dp, if (selectedValue == value) Color.White else Color.Gray),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selectedValue == value) Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(title, color = Color.White, fontSize = 16.sp)
+    }
+}
+
+@Composable
 private fun IconPackChoice(title: String, summary: String, isSelected: Boolean, accent: Brush, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).clickable(onClick = onClick).padding(12.dp),
@@ -1255,6 +1347,59 @@ private fun SettingsToggle(title: String, summary: String, checked: Boolean, acc
         ) {
             Box(Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart).size(16.dp).background(if (checked) Color.White else Color.Gray))
         }
+    }
+}
+
+@Composable
+private fun SquareSettingChoice(
+    title: String,
+    isSelected: Boolean,
+    accent: Brush,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.aspectRatio(1f)
+            .then(if (isSelected) Modifier.background(accent) else Modifier.background(Color.Transparent))
+            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.32f))
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            title,
+            color = Color.White,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 3
+        )
+        if (isSelected) Text("✓", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun MusicWidgetChoice(title: String, enabled: Boolean, accent: Brush, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .height(68.dp)
+            .then(if (enabled) Modifier.background(accent) else Modifier.background(Color.Transparent))
+            .border(if (enabled) 2.dp else 1.dp, if (enabled) Color.White else Color.White.copy(alpha = 0.32f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(
+                if (enabled) androidx.compose.ui.res.stringResource(R.string.on) else androidx.compose.ui.res.stringResource(R.string.off),
+                color = if (enabled) Color.White else Color.LightGray,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+        Text(if (enabled) "✓" else "+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
     }
 }
 

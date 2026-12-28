@@ -55,6 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.Color
@@ -62,7 +67,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +91,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 
 /** Drawer controls use a subtle tint of the active tile palette instead of fixed gray surfaces. */
@@ -100,13 +105,31 @@ private fun drawerSurfaceColor(accent: Color, base: Color = Color(0xFF17141A), a
     )
 }
 
+/** Derives a readable, hue-related Lawnicons tint from the selected Liquid Glass palette. */
+private fun liquidDrawerIconTint(accent: Color): Color {
+    val luminance = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
+    return if (luminance > 0.52f) {
+        Color(
+            red = accent.red * 0.34f,
+            green = accent.green * 0.34f,
+            blue = accent.blue * 0.34f
+        )
+    } else {
+        Color(
+            red = accent.red + (1f - accent.red) * 0.72f,
+            green = accent.green + (1f - accent.green) * 0.72f,
+            blue = accent.blue + (1f - accent.blue) * 0.72f
+        )
+    }
+}
+
 @Composable
 internal fun AppDrawerScreen(
     apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, showSettings: Boolean,
-    weatherLocation: String, weatherTemperature: String, weatherBackgroundMode: String,
+    weatherLocation: String, weatherTemperature: String, weatherBackgroundMode: String, weatherWidgetStyle: String = "classic",
     clockWidgetEnabled: Boolean, musicWidgetEnabled: Boolean,
     onWeatherLocationSelected: (WeatherPlace) -> Unit,
-    onWeatherBackgroundChanged: (String) -> Unit,
+    onWeatherBackgroundChanged: (String) -> Unit, onWeatherWidgetStyleChanged: (String) -> Unit,
     onClockWidgetChanged: (Boolean) -> Unit, onMusicWidgetChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit, onBackFromSettings: () -> Unit,
     onTileBackgroundChanged: (TileBackgroundOption) -> Unit,
@@ -115,6 +138,8 @@ internal fun AppDrawerScreen(
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
     val themeAccent = tileBackground.colors.first()
+    val appearance = LocalAppearance.current
+    val liquidIconTint = remember(themeAccent) { liquidDrawerIconTint(themeAccent) }
     val drawerSurface = remember(themeAccent) { drawerSurfaceColor(themeAccent, amount = 0.24f) }
     val drawerSurfaceRaised = remember(themeAccent) { drawerSurfaceColor(themeAccent, base = Color(0xFF211B24), amount = 0.30f) }
     val drawerBorder = themeAccent.copy(alpha = 0.55f)
@@ -124,6 +149,9 @@ internal fun AppDrawerScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     var selectedPackage by remember { mutableStateOf<String?>(null) }
+    var showAlphabetPicker by remember { mutableStateOf(false) }
+    var alphabetPickerClosing by remember { mutableStateOf(false) }
+    var pendingPickerLetter by remember { mutableStateOf<String?>(null) }
     var renameTarget by remember { mutableStateOf<LaunchableApp?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     val visibleApps = remember(apps, hiddenApps) { apps.filter { it.packageName !in hiddenApps } }
@@ -132,9 +160,12 @@ internal fun AppDrawerScreen(
         if (needle.isEmpty()) visibleApps else visibleApps.filter { it.label.lowercase(appLocale).contains(needle) }
     }
     val alphabet = remember(context.resources.configuration.locales[0]) {
-        if (context.resources.configuration.locales[0].language == "tr") {
-            listOf("#", "A", "B", "C", "Ç", "D", "E", "F", "G", "Ğ", "H", "I", "İ", "J", "K", "L", "M", "N", "O", "Ö", "P", "Q", "R", "S", "Ş", "T", "U", "Ü", "V", "W", "X", "Y", "Z")
-        } else listOf("#") + ('A'..'Z').map(Char::toString)
+        when (context.resources.configuration.locales[0].language) {
+            "tr" -> listOf("#", "A", "B", "C", "Ç", "D", "E", "F", "G", "Ğ", "H", "I", "İ", "J", "K", "L", "M", "N", "O", "Ö", "P", "Q", "R", "S", "Ş", "T", "U", "Ü", "V", "W", "X", "Y", "Z")
+            "ru" -> listOf("#") + "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ".map(Char::toString)
+            "ar" -> listOf("#") + "ابتثجحخدذرزسشصضطظعغفقكلمنهوي".map(Char::toString)
+            else -> listOf("#") + ('A'..'Z').map(Char::toString)
+        }
     }
     val rows = remember(filtered) {
         val grouped = filtered.groupBy { app -> app.label.firstOrNull()?.uppercase(appLocale)?.take(1)?.takeIf { it in alphabet } ?: "#" }
@@ -151,6 +182,29 @@ internal fun AppDrawerScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val headerIndices = remember(rows) { rows.mapIndexedNotNull { index, row -> (row as? DrawerListRow.Header)?.letter?.let { it to index } }.toMap() }
+    var activeLetter by remember { mutableStateOf<String?>(null) }
+    val jumpToLetter: (String) -> Unit = { letter ->
+        activeLetter = letter
+        val later = alphabet.dropWhile { it != letter }.drop(1).firstNotNullOfOrNull { headerIndices[it] }
+        val target = headerIndices[letter] ?: later ?: headerIndices.values.maxOrNull()
+        if (target != null) scope.launch { listState.scrollToItem(target) }
+    }
+    val closeAlphabetPicker: (String?) -> Unit = { letter ->
+        if (showAlphabetPicker && !alphabetPickerClosing) {
+            pendingPickerLetter = letter
+            alphabetPickerClosing = true
+            scope.launch {
+                // 4 columns; stagger the tiles in reading order, then finish their 3D turn.
+                val tileCount = alphabet.size
+                val staggerMs = ((tileCount - 1).coerceAtLeast(0) * 8L)
+                delay(staggerMs + 190L)
+                showAlphabetPicker = false
+                alphabetPickerClosing = false
+                pendingPickerLetter?.let(jumpToLetter)
+                pendingPickerLetter = null
+            }
+        }
+    }
     if (showSettings) {
         MetroSettingsScreen(
             apps = apps,
@@ -159,6 +213,8 @@ internal fun AppDrawerScreen(
             weatherLocation = weatherLocation,
             weatherTemperature = weatherTemperature,
             weatherBackgroundMode = weatherBackgroundMode,
+            weatherWidgetStyle = weatherWidgetStyle,
+            onWeatherWidgetStyleChanged = onWeatherWidgetStyleChanged,
             clockWidgetEnabled = clockWidgetEnabled,
             musicWidgetEnabled = musicWidgetEnabled,
             onWeatherLocationSelected = onWeatherLocationSelected,
@@ -166,7 +222,12 @@ internal fun AppDrawerScreen(
             onClockWidgetChanged = onClockWidgetChanged,
             onMusicWidgetChanged = onMusicWidgetChanged
         )
-    } else Column(Modifier.fillMaxSize().modernOverlay().padding(start = 20.dp, end = 16.dp, top = 28.dp)) {
+    } else Column(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.30f))
+            .modernOverlay()
+            .padding(start = 20.dp, end = 16.dp, top = 28.dp)
+    ) {
         Text(androidx.compose.ui.res.stringResource(R.string.drawer_title), color = launcherForegroundColor(), fontSize = 40.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,10 +259,12 @@ internal fun AppDrawerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(26.dp).clip(RoundedCornerShape(2.dp)).background(tileBackground.brush),
+                                Modifier.size(40.dp)
+                                    .border(1.5.dp, themeAccent, RoundedCornerShape(2.dp))
+                                    .clickable { showAlphabetPicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(row.letter, color = launcherForegroundColor(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Text(row.letter, color = launcherForegroundColor(), fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 30.sp)
                             }
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.weight(1f).height(1.dp).background(tileBackground.colors.first().copy(alpha = 0.55f)))
@@ -229,7 +292,9 @@ internal fun AppDrawerScreen(
                                 }.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(48, 48).asImageBitmap() }
                                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(tileBackground.brush), contentAlignment = Alignment.Center) {
-                                        androidx.compose.foundation.Image(bitmap, contentDescription = app.label, modifier = Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(launcherForegroundColor()) else null)
+                                        androidx.compose.foundation.Image(bitmap, contentDescription = app.label, modifier = Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(
+                                            if (appearance.isLiquidGlass) liquidIconTint else launcherForegroundColor()
+                                        ) else null)
                                     }
                                     Spacer(Modifier.width(14.dp))
                                     Text(app.label, color = launcherForegroundColor(), fontSize = 18.sp)
@@ -260,13 +325,6 @@ internal fun AppDrawerScreen(
                     }
                 }
             }
-            var activeLetter by remember { mutableStateOf<String?>(null) }
-            val jumpToLetter: (String) -> Unit = { letter ->
-                activeLetter = letter
-                val later = alphabet.dropWhile { it != letter }.drop(1).firstNotNullOfOrNull { headerIndices[it] }
-                val target = headerIndices[letter] ?: later ?: headerIndices.values.maxOrNull()
-                if (target != null) scope.launch { listState.scrollToItem(target) }
-            }
             BoxWithConstraints(
                 Modifier.width(30.dp).fillMaxHeight().pointerInput(alphabet, headerIndices) {
                     fun letterAt(y: Float): String {
@@ -285,27 +343,12 @@ internal fun AppDrawerScreen(
                     alphabet.forEach { letter ->
                         val selected = activeLetter == letter
                         val scale by animateFloatAsState(if (selected) 1.35f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "alphabet-letter")
-                        val baseColor = tileBackground.colors.first()
-                        Box(
-                            Modifier.height(letterHeight).fillMaxWidth().clickable { jumpToLetter(letter) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-                                    .then(if (selected) Modifier.clip(RoundedCornerShape(2.dp)).background(tileBackground.brush) else Modifier)
-                                    .padding(horizontal = 2.dp, vertical = 1.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    letter,
-                                    color = when {
-                                        selected -> launcherForegroundColor()
-                                        headerIndices.containsKey(letter) -> baseColor
-                                        else -> baseColor.copy(alpha = 0.28f)
-                                    },
-                                    fontSize = (letterHeight.value * 0.62f).coerceIn(5f, 13f).sp,
-                                    lineHeight = letterHeight.value.coerceAtLeast(6f).sp
-                                )
+                        Box(Modifier.height(letterHeight).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            if (selected) {
+                                Text(letter, color = launcherForegroundColor(), fontSize = (letterHeight.value * 0.70f).coerceIn(14f, 22f).sp, fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                            } else {
+                                Box(Modifier.width(9.dp).height(3.dp).background(themeAccent.copy(alpha = if (headerIndices.containsKey(letter)) 0.90f else 0.28f), RoundedCornerShape(2.dp)))
                             }
                         }
                     }
@@ -314,6 +357,85 @@ internal fun AppDrawerScreen(
         }
     }
 
+    if (showAlphabetPicker) {
+        Dialog(
+            onDismissRequest = { closeAlphabetPicker(null) },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .clickable { closeAlphabetPicker(null) },
+                contentAlignment = Alignment.BottomEnd
+            ) {
+                BoxWithConstraints(
+                    Modifier.padding(end = 12.dp, bottom = 28.dp)
+                ) {
+                    val columns = 4
+                    val rowCount = (alphabet.size + columns - 1) / columns
+                    val gap = 8.dp
+                    val maxCellSize = 42.dp
+                    val availableCellHeight = (maxHeight * 0.70f - gap * (rowCount - 1)) / rowCount
+                    val cellSize = if (availableCellHeight < maxCellSize) availableCellHeight else maxCellSize
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        alphabet.chunked(columns).forEachIndexed { rowIndex, letters ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                letters.forEach { letter ->
+                                    val available = headerIndices.containsKey(letter)
+                                    val tileIndex = alphabet.indexOf(letter)
+                                    val tileProgress = remember(letter) { Animatable(-1f) }
+                                    LaunchedEffect(alphabetPickerClosing) {
+                                        if (alphabetPickerClosing) {
+                                            delay(tileIndex * 8L)
+                                            tileProgress.animateTo(
+                                                1f,
+                                                tween(180, easing = FastOutLinearInEasing)
+                                            )
+                                        } else {
+                                            delay(tileIndex * 8L)
+                                            tileProgress.animateTo(
+                                                0f,
+                                                tween(260, easing = LinearOutSlowInEasing)
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.size(cellSize)
+                                            .graphicsLayer {
+                                                cameraDistance = 12f * density
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                                rotationY = tileProgress.value * 80f
+                                                alpha = 1f - kotlin.math.abs(tileProgress.value)
+                                            }
+                                            .border(
+                                                1.5.dp,
+                                                themeAccent.copy(alpha = if (available) 1f else 0.28f),
+                                                RoundedCornerShape(2.dp)
+                                            )
+                                            .clickable {
+                                                closeAlphabetPicker(letter)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            letter,
+                                            color = launcherForegroundColor().copy(alpha = if (available) 1f else 0.28f),
+                                            fontSize = (cellSize.value * 0.70f).coerceIn(14f, 22f).sp,
+                                            fontWeight = FontWeight.Light,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     renameTarget?.let { target ->
         Dialog(
             onDismissRequest = { renameTarget = null },

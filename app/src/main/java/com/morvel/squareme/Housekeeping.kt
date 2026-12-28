@@ -1,5 +1,6 @@
 package com.morvel.squareme
 
+import android.os.Bundle
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -45,9 +46,9 @@ internal fun saveCustomLabel(prefs: SharedPreferences, packageName: String, labe
 }
 
 /** Starts an external activity safely and shows a brief message if it cannot be opened. */
-internal fun Context.launchSafely(intent: Intent, errorMessageRes: Int = R.string.app_launch_failed) {
+internal fun Context.launchSafely(intent: Intent, errorMessageRes: Int = R.string.app_launch_failed, options: Bundle? = null) {
     try {
-        startActivity(intent)
+        startActivity(intent, options)
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, getString(errorMessageRes), Toast.LENGTH_SHORT).show()
     } catch (_: SecurityException) {

@@ -103,7 +103,9 @@ internal fun HomeScreen(
     weatherLocation: String,
     weatherTemperature: String,
     weatherIcon: String,
+    weatherInfo: WeatherInfo,
     weatherTransparentBackground: Boolean,
+    weatherWidgetStyle: String = "classic",
     clockWidgetEnabled: Boolean,
     musicWidgetEnabled: Boolean,
     onClockWidgetChanged: (Boolean) -> Unit,
@@ -175,6 +177,7 @@ internal fun HomeScreen(
         tileOrder = tileOrder.filterNot { it in goneIds }
         tileSizes = tileSizes - goneIds
         tilePositions = tilePositions - goneIds
+        HomeTileRefreshSignal.requestRefresh()
     }
     var menuTarget by remember { mutableStateOf<String?>(null) }
     var openFolder by remember { mutableStateOf<String?>(null) }
@@ -182,6 +185,25 @@ internal fun HomeScreen(
     val folderTileBounds = remember { mutableStateMapOf<String, Rect>() }
     var hoveredDropTarget by remember { mutableStateOf<String?>(null) }
     var renameFolder by remember { mutableStateOf<String?>(null) }
+    // Remove empty folders from the home screen (while no folder dialog is open).
+    LaunchedEffect(openFolder, homeRefreshVersion) {
+        if (openFolder != null) return@LaunchedEffect
+        val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank)
+        val empty = folders.filter { prefs.getString("folder_apps:$it", "").orEmpty().split(",").none(String::isNotBlank) }
+        if (empty.isEmpty()) return@LaunchedEffect
+        val edit = prefs.edit().putString("folders", (folders - empty.toSet()).joinToString(","))
+        empty.forEach { folder ->
+            listOf("folder_apps", "folder_name", "folder_color", "folder_backdrop_color", "folder_icon", "folder_order")
+                .forEach { edit.remove("$it:$folder") }
+            removeHomeTileLayoutData(edit, "folder:$folder")
+        }
+        edit.apply()
+        val emptyIds = empty.mapTo(hashSetOf<String>()) { "folder:$it" }
+        tileOrder = tileOrder.filterNot { it in emptyIds }
+        tileSizes = tileSizes - emptyIds
+        tilePositions = tilePositions - emptyIds
+        HomeTileRefreshSignal.requestRefresh()
+    }
     var folderNameDraft by remember { mutableStateOf("") }
     var availableRows by remember(layoutOrientation) { mutableIntStateOf(prefs.getInt("${layoutOrientation.storageKey}_grid_rows", if (layoutOrientation == HomeLayoutOrientation.LANDSCAPE) 4 else 8)) }
     // First-install starter layout. Existing user layouts are never overwritten.
@@ -285,6 +307,7 @@ internal fun HomeScreen(
     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
     val date = SimpleDateFormat("d MMMM EEEE", appLocale).format(now)
     val longDate = SimpleDateFormat("d MMMM yyyy EEEE", appLocale).format(now)
+    TurnstileEffect()
     LiquidGlassScreen(drawWallpaper = false) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalLauncherForegroundColor provides liquidGlassForegroundColor(LocalAppearance.current.photo)
@@ -315,7 +338,8 @@ internal fun HomeScreen(
             val gridBounds = remember { mutableStateOf(Rect.Zero) }
             Box(
                 Modifier.fillMaxSize()
-                    .clipToBounds()
+                    // Don't clip tiles at the edges while they animate.
+                    .graphicsLayer { clip = Turnstile.phase == TurnstilePhase.IDLE }
                     .pointerInput(tileOrder, tileSizes, boundedPositions, onDoubleTapEmptySpace) {
                         detectTapGestures(onDoubleTap = { tap ->
                             val tappedTile = tileOrder.any { id ->
@@ -365,7 +389,7 @@ internal fun HomeScreen(
                                             screenTopLeft.y + coords.size.height
                                         )
                                     }
-                                }
+                                }.turnstile(id)
                             ) {
                             DragReorderTile(
                                 id,
@@ -396,7 +420,7 @@ internal fun HomeScreen(
                                     openFolderSourceBounds = folderTileBounds[folderId]
                                     openFolder = folderId
                                 }
-                                else pinned?.let { context.packageManager.getLaunchIntentForPackage(it.packageName)?.let { intent -> context.launchSafely(intent) } }
+                                else pinned?.let { context.packageManager.getLaunchIntentForPackage(it.packageName)?.let { intent -> Turnstile.open(id, intent) } }
                             },
                                 onLongPress = { if (pinned != null || folderId != null || id == "weather" || id == "music") menuTarget = id },
                                 onDrop = { target ->
@@ -459,8 +483,9 @@ internal fun HomeScreen(
                             }) {
                                 when (id) {
                                     "weather" -> WeatherClockTile(
-                                        time, date, longDate, weatherLocation, weatherTemperature, weatherIcon,
+                                        time, date, longDate, weatherLocation, weatherTemperature, weatherIcon, weatherInfo,
                                         isLarge = layoutOrientation == HomeLayoutOrientation.PORTRAIT && dims == "6x3", transparentBackground = weatherTransparentBackground,
+                                        style = weatherWidgetStyle,
                                         tileBackground = tileBackground, modifier = Modifier.fillMaxSize()
                                     )
                                     "music" -> MusicTile(
@@ -472,7 +497,7 @@ internal fun HomeScreen(
                                         onEnableAccess = { context.launchSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), R.string.notification_settings_open_failed) },
                                         onOpenMediaApp = {
                                             val pkg = musicSnapshot.packageName.ifBlank { "com.google.android.apps.youtube.music" }
-                                            context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent -> context.launchSafely(intent) }
+                                            context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent -> Turnstile.open(id, intent) }
                                         }
                                     )
                                     else -> if (folderId != null) FolderTile(
@@ -606,7 +631,7 @@ internal fun HomeScreen(
                 // folder dialog from remaining open when the user returns.
                 openFolder = null
                 openFolderSourceBounds = null
-                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> context.launchSafely(intent) }
+                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> Turnstile.open("folder:$folderId", intent) }
             }, onMoveToHome = { app ->
                 val appId = "app:${app.packageName}"
                 val membersNow = prefs.getString("folder_apps:$folderId", "").orEmpty().split(",").filter { it.isNotBlank() && it != app.packageName }

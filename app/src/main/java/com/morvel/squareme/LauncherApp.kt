@@ -103,9 +103,11 @@ fun LauncherApp(repository: AppRepository) {
     var weatherLocation by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_location", "Çaycuma") ?: "Çaycuma") }
     var weatherLatitude by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_latitude", "")?.toDoubleOrNull()) }
     var weatherLongitude by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_longitude", "")?.toDoubleOrNull()) }
-    var displayedWeatherTemperature by remember { mutableStateOf("--°") }
-    var weatherIcon by remember { mutableStateOf("…") }
+    var weatherInfo by remember { mutableStateOf(WeatherInfo("--°", "…", "", "--°", "--°", emptyList())) }
+    val displayedWeatherTemperature = weatherInfo.temperature
+    val weatherIcon = weatherInfo.icon
     var weatherBackgroundMode by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_background_mode", "system") ?: "system") }
+    var weatherWidgetStyle by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getString("weather_widget_style", "classic") ?: "classic") }
     var clockWidgetEnabled by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getBoolean("clock_widget_enabled", true)) }
     var musicWidgetEnabled by remember(launcherPrefs) { mutableStateOf(launcherPrefs.getBoolean("music_widget_enabled", true)) }
 
@@ -126,8 +128,7 @@ fun LauncherApp(repository: AppRepository) {
                     .putString("weather_longitude", match.longitude.toString())
                     .apply()
             } else {
-                displayedWeatherTemperature = "--°"
-                weatherIcon = "?"
+                weatherInfo = WeatherInfo("--°", "?", "", "--°", "--°", emptyList())
             }
             return@LaunchedEffect
         }
@@ -137,8 +138,7 @@ fun LauncherApp(repository: AppRepository) {
                 runCatching { WeatherRepository.fetch(weatherLatitude!!, weatherLongitude!!) }.getOrNull()
             }
             if (result != null) {
-                displayedWeatherTemperature = result.temperature
-                weatherIcon = result.icon
+                weatherInfo = result
             }
             delay(30 * 60 * 1000L)
         }
@@ -186,7 +186,15 @@ fun LauncherApp(repository: AppRepository) {
         showSearchOverlay = false
         settleToken += 1
     }
+    var drawerWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(drawer, settleToken) {
+        // When returning from the app drawer, replay the exact tile entrance
+        // used by Turnstile when an app is closed and the home screen resumes.
+        if (drawerWasOpen && !drawer) {
+            Turnstile.phase = TurnstilePhase.ENTER
+        }
+        drawerWasOpen = drawer
+
         val target = if (drawer) 1f else 0f
         val start = drawerProgress
         val remaining = kotlin.math.abs(target - start)
@@ -303,7 +311,9 @@ fun LauncherApp(repository: AppRepository) {
                 weatherLocation = weatherLocation,
                 weatherTemperature = displayedWeatherTemperature,
                 weatherIcon = weatherIcon,
+                weatherInfo = weatherInfo,
                 weatherTransparentBackground = weatherBackgroundMode == "transparent",
+                weatherWidgetStyle = weatherWidgetStyle,
                 clockWidgetEnabled = clockWidgetEnabled,
                 musicWidgetEnabled = musicWidgetEnabled,
                 onClockWidgetChanged = { clockWidgetEnabled = it },
@@ -323,14 +333,14 @@ fun LauncherApp(repository: AppRepository) {
                 weatherLocation = weatherLocation,
                 weatherTemperature = displayedWeatherTemperature,
                 weatherBackgroundMode = weatherBackgroundMode,
+                weatherWidgetStyle = weatherWidgetStyle,
                 clockWidgetEnabled = clockWidgetEnabled,
                 musicWidgetEnabled = musicWidgetEnabled,
                 onWeatherLocationSelected = { place ->
                     weatherLocation = place.name
                     weatherLatitude = place.latitude
                     weatherLongitude = place.longitude
-                    displayedWeatherTemperature = "--°"
-                    weatherIcon = "…"
+                    weatherInfo = WeatherInfo("--°", "…", "", "--°", "--°", emptyList())
                     launcherPrefs.edit()
                         .putString("weather_location", place.name)
                         .putString("weather_latitude", place.latitude.toString())
@@ -338,6 +348,10 @@ fun LauncherApp(repository: AppRepository) {
                         .apply()
                 },
                 onWeatherBackgroundChanged = { weatherBackgroundMode = it },
+                onWeatherWidgetStyleChanged = { style ->
+                    weatherWidgetStyle = style
+                    launcherPrefs.edit().putString("weather_widget_style", style).apply()
+                },
                 onClockWidgetChanged = { clockWidgetEnabled = it },
                 onMusicWidgetChanged = { musicWidgetEnabled = it },
                 onOpenSettings = { metroSettings = true }, onBackFromSettings = { metroSettings = false }, onTileBackgroundChanged = { tileBackground = it }, onLaunch = { app ->

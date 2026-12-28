@@ -819,6 +819,14 @@ internal fun SystemToolsRail(
                 if (LocalAppearance.current.isLiquidGlass) Modifier
                 else Modifier.drawBehind { drawRect(Color(0xFF090615).copy(alpha = 0.90f * progress())) }
             )
+            .graphicsLayer {
+                val p = progress().coerceIn(0f, 1f)
+                // Quick tools use the same 3D turn as the drawer, in both directions.
+                rotationY = 68f * (1f - p)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                cameraDistance = 18f * density
+                alpha = p
+            }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
     ) {
         val scale = (maxHeight.value / 780f).coerceIn(0.72f, 1f)

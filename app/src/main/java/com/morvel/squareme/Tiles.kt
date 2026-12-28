@@ -225,103 +225,359 @@ internal fun WeatherClockTile(
     location: String,
     temperature: String,
     weatherIcon: String,
+    weatherInfo: WeatherInfo,
     isLarge: Boolean,
     transparentBackground: Boolean,
     tileBackground: TileBackgroundOption,
+    modifier: Modifier = Modifier,
+    style: String = "classic"
+) {
+    when (style) {
+        "glass" -> GlassWeatherClockTile(time, date, longDate, location, weatherInfo, isLarge, transparentBackground, tileBackground, modifier)
+        "split" -> SplitWeatherClockTile(time, date, longDate, location, weatherInfo, isLarge, transparentBackground, tileBackground, modifier)
+        "glassmorphism", "swiss", "cyber", "flip", "bento", "pastel" ->
+            GalleryWeatherClockTile(style, time, date, longDate, location, weatherInfo, isLarge, transparentBackground, tileBackground, modifier)
+        else -> ClassicWeatherClockTile(time, date, longDate, location, weatherInfo, isLarge, transparentBackground, tileBackground, modifier)
+    }
+}
+
+@Composable
+private fun ClassicWeatherClockTile(
+    time: String, date: String, longDate: String, location: String, weather: WeatherInfo,
+    isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = LocalTileCornerShape.current
-    if (!isLarge) {
-        BoxWithConstraints(
-            modifier.liquidGlassSurface(
-                shape = tileShape,
-                normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
-                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
-            ).clip(tileShape)
-        ) {
-            val compactPadding = if (maxWidth < 120.dp) 4.dp else 14.dp
-            val clockSize = (maxHeight.value * 0.40f).coerceIn(18f, 42f).sp
-            val dateSize = (maxHeight.value * 0.14f).coerceIn(8f, 15f).sp
-            val iconSize = (maxHeight.value * 0.28f).coerceIn(14f, 29f).sp
-
-            if (maxWidth < 120.dp) {
-                Column(
-                    Modifier.fillMaxSize().padding(compactPadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text(weatherIcon, fontSize = iconSize, lineHeight = iconSize)
-                        Spacer(Modifier.width(3.dp))
-                        Text(temperature, color = launcherForegroundColor(), fontSize = (clockSize.value * 0.55f).sp, maxLines = 1)
-                    }
+    val shape = LocalTileCornerShape.current
+    BoxWithConstraints(modifier.liquidGlassSurface(
+        shape = shape,
+        normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
+        tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+    ).clip(shape)) {
+        val clockSize = (maxHeight.value * if (isLarge) 0.31f else 0.40f).coerceIn(18f, if (isLarge) 58f else 42f).sp
+        val infoSize = (maxHeight.value * 0.105f).coerceIn(9f, 14f).sp
+        if (!isLarge) {
+            Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text(time, color = launcherForegroundColor(), fontSize = clockSize, maxLines = 1)
+                    Text(date, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
                 }
-            } else {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = compactPadding, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                        Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
-                        Text(date, color = launcherForegroundColor(), fontSize = dateSize, maxLines = 1)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                            Text(weatherIcon, fontSize = iconSize, lineHeight = iconSize)
-                            Spacer(Modifier.width(4.dp))
-                            Text(temperature, color = launcherForegroundColor(), fontSize = (clockSize.value * 0.58f).sp, maxLines = 1)
-                        }
-                        Text(location, color = launcherForegroundColor(), fontSize = dateSize, maxLines = 1)
-                    }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("${weather.icon} ${weather.temperature}", color = launcherForegroundColor(), fontSize = (clockSize.value * .48f).sp, maxLines = 1)
+                    Text(location, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
                 }
             }
-        }
-    } else {
-        BoxWithConstraints(
-            modifier.liquidGlassSurface(
-                shape = tileShape,
-                normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
-                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
-            ).clip(tileShape)
-        ) {
-            val clockSize = (maxHeight.value * 0.38f).coerceIn(44f, 72f).sp
-            val dateSize = (maxHeight.value * 0.105f).coerceIn(11f, 16f).sp
-            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-                Box(Modifier.weight(2f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
-                }
-                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        longDate,
-                        color = launcherForegroundColor().copy(alpha = 0.94f),
-                        fontSize = dateSize,
-                        lineHeight = (dateSize.value * 1.12f).sp,
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f).padding(end = 12.dp)
-                    )
+        } else {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
+                        Text("$date · $longDate", color = launcherForegroundColor().copy(alpha = .72f), fontSize = infoSize, maxLines = 1)
+                    }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(location, color = launcherForegroundColor(), fontSize = dateSize, maxLines = 1)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                            Text(weatherIcon, fontSize = (dateSize.value * 1.65f).sp, lineHeight = (dateSize.value * 1.7f).sp)
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                temperature,
-                                color = launcherForegroundColor(),
-                                fontSize = (dateSize.value * 1.45f).sp,
-                                lineHeight = (dateSize.value * 1.5f).sp,
-                                maxLines = 1
-                            )
-                        }
+                        Text(weather.icon, fontSize = 30.sp)
+                        Text(weather.temperature, color = launcherForegroundColor(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(location, color = launcherForegroundColor(), fontSize = infoSize, maxLines = 1)
+                        Text(weather.description.ifBlank { " " }, color = launcherForegroundColor().copy(alpha = .78f), fontSize = infoSize, maxLines = 1)
                     }
                 }
             }
         }
     }
-
 }
 
+@Composable
+private fun GlassWeatherClockTile(
+    time: String, date: String, longDate: String, location: String, weather: WeatherInfo,
+    isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
+    modifier: Modifier = Modifier
+) {
+    val shape = LocalTileCornerShape.current
+    BoxWithConstraints(modifier.liquidGlassSurface(
+        shape = shape,
+        normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
+        tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+    ).clip(shape)) {
+        val timeSize = (maxHeight.value * if (isLarge) .32f else .36f).coerceIn(20f, if (isLarge) 60f else 44f).sp
+        val small = (maxHeight.value * .105f).coerceIn(9f, 14f).sp
+        Column(Modifier.fillMaxSize().padding(if (isLarge) 14.dp else 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(date, color = launcherForegroundColor().copy(alpha = .8f), fontSize = small)
+                Text("◦ LIVE", color = launcherForegroundColor().copy(alpha = .62f), fontSize = (small.value * .8f).sp)
+            }
+            if (isLarge) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, color = launcherForegroundColor(), fontSize = timeSize, lineHeight = timeSize, modifier = Modifier.weight(1f), maxLines = 1)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(weather.icon, fontSize = 29.sp)
+                        Text(weather.temperature, color = launcherForegroundColor(), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(launcherForegroundColor().copy(alpha = .10f)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(location, color = launcherForegroundColor(), fontSize = small, maxLines = 1)
+                        Text(weather.description, color = launcherForegroundColor().copy(alpha = .75f), fontSize = (small.value * .9f).sp, maxLines = 1)
+                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = launcherForegroundColor().copy(alpha = .68f), fontSize = (small.value * .78f).sp, maxLines = 1)
+                    }
+                    Text("↓ ${weather.minimum}  ↑ ${weather.maximum}", color = launcherForegroundColor(), fontSize = small, fontWeight = FontWeight.Medium)
+                }
+                HourlyForecastStrip(weather.hourly, small, launcherForegroundColor())
+            } else {
+                Text(time, color = launcherForegroundColor(), fontSize = timeSize, lineHeight = timeSize, maxLines = 1)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(launcherForegroundColor().copy(alpha = .10f)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(weather.icon, fontSize = 22.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(weather.temperature, color = launcherForegroundColor(), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.width(6.dp))
+                    Text(location, color = launcherForegroundColor().copy(alpha = .78f), fontSize = small, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitWeatherClockTile(
+    time: String, date: String, longDate: String, location: String, weather: WeatherInfo,
+    isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
+    modifier: Modifier = Modifier
+) {
+    val shape = LocalTileCornerShape.current
+    BoxWithConstraints(modifier.liquidGlassSurface(
+        shape = shape,
+        normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
+        tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+    ).clip(shape)) {
+        val timeSize = (maxHeight.value * if (isLarge) .30f else .34f).coerceIn(18f, if (isLarge) 56f else 42f).sp
+        val infoSize = (maxHeight.value * .105f).coerceIn(9f, 14f).sp
+        if (isLarge) {
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1.1f)) {
+                        Text(time, color = launcherForegroundColor(), fontSize = timeSize, lineHeight = timeSize, maxLines = 1)
+                        Text(date, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize)
+                        Text(longDate, color = launcherForegroundColor().copy(alpha = .6f), fontSize = (infoSize.value * .85f).sp, maxLines = 1)
+                    }
+                    Box(Modifier.width(1.dp).fillMaxHeight(.8f).background(launcherForegroundColor().copy(alpha = .22f)))
+                    Column(Modifier.weight(.9f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(weather.icon, fontSize = 30.sp)
+                        Text(weather.temperature, color = launcherForegroundColor(), fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                        Text(weather.description, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(location, color = launcherForegroundColor(), fontSize = infoSize, maxLines = 1)
+                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = launcherForegroundColor().copy(alpha = .7f), fontSize = (infoSize.value * .78f).sp, maxLines = 1)
+                    }
+                    Text("↓ ${weather.minimum}   ↑ ${weather.maximum}", color = launcherForegroundColor(), fontSize = infoSize, fontWeight = FontWeight.Medium)
+                }
+                HourlyForecastStrip(weather.hourly, infoSize, launcherForegroundColor())
+            }
+        } else {
+            Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(time, color = launcherForegroundColor(), fontSize = timeSize, maxLines = 1)
+                    Text(date, color = launcherForegroundColor().copy(alpha = .7f), fontSize = infoSize)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(weather.icon, fontSize = 22.sp)
+                    Text(weather.temperature, color = launcherForegroundColor(), fontSize = 17.sp)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun GalleryWeatherClockTile(
+    style: String, time: String, date: String, longDate: String, location: String, weather: WeatherInfo,
+    isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
+    modifier: Modifier = Modifier
+) {
+    val foreground = launcherForegroundColor()
+    val base = when (style) {
+        "cyber" -> Color(0xFF090D1C)
+        "flip" -> Color(0xFF241B13)
+        "pastel" -> Color(0xFFE7DDF4)
+        "glassmorphism" -> Color(0xFF24334B)
+        "bento" -> Color(0xFF17202B)
+        else -> Color(0xFFF1F2F3)
+    }
+    val ink = if (style == "pastel" || style == "swiss") Color(0xFF20242B) else foreground
+    val accent = when (style) {
+        "cyber" -> Color(0xFF43E8FF)
+        "flip" -> Color(0xFFFFB45B)
+        "pastel" -> Color(0xFF9274B8)
+        "glassmorphism" -> Color(0xFFB9D8FF)
+        "bento" -> Color(0xFF80C7FF)
+        else -> Color(0xFF20242B)
+    }
+    val shape = LocalTileCornerShape.current
+    BoxWithConstraints(
+        modifier.liquidGlassSurface(
+            shape = shape,
+            normalBrush = when {
+                transparentBackground -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                style == "pastel" -> Brush.linearGradient(listOf(Color(0xFFF8E8E9), Color(0xFFDDEAF7)))
+                style == "cyber" -> Brush.linearGradient(listOf(Color(0xFF090D1C), Color(0xFF20132E)))
+                style == "glassmorphism" -> Brush.linearGradient(listOf(Color(0xFF314C70), Color(0xFF725B91)))
+                style == "flip" -> Brush.linearGradient(listOf(Color(0xFF33251A), Color(0xFF17120E)))
+                style == "bento" -> Brush.linearGradient(listOf(Color(0xFF1B2838), Color(0xFF101820)))
+                else -> Brush.linearGradient(listOf(Color(0xFFF7F7F5), Color(0xFFE2E5E8)))
+            },
+            tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+        ).clip(shape)
+    ) {
+        val clock = (maxHeight.value * if (isLarge) .34f else .40f).coerceIn(18f, if (isLarge) 58f else 40f).sp
+        val small = (maxHeight.value * .105f).coerceIn(9f, 14f).sp
+        if (!isLarge) {
+            Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Text(time, color = ink, fontSize = clock, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(weather.icon, fontSize = 22.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(weather.temperature, color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(location, color = ink.copy(alpha = .72f), fontSize = small, maxLines = 1)
+                    }
+                }
+            }
+        } else when (style) {
+            "swiss" -> Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("SYS.LOC  /  ${location.uppercase()}", color = ink.copy(alpha = .7f), fontSize = small, maxLines = 1)
+                    Text("UTC", color = ink.copy(alpha = .55f), fontSize = small)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text(time, color = ink, fontSize = clock, lineHeight = clock, modifier = Modifier.weight(1f), maxLines = 1)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(weather.icon, fontSize = 28.sp)
+                        Text(weather.temperature, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = .35f)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("$date  ·  ${weather.description}", color = ink, fontSize = small, maxLines = 1)
+                    Text("↓${weather.minimum}  ↑${weather.maximum}", color = ink, fontSize = small, fontWeight = FontWeight.Bold)
+                }
+                HourlyForecastStrip(weather.hourly, small, ink)
+            }
+            "cyber" -> Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("● ${location.uppercase()}", color = accent, fontSize = small, maxLines = 1)
+                    Text("LIVE //", color = Color(0xFFFF4CCB), fontSize = small)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, color = ink, fontSize = clock, lineHeight = clock, modifier = Modifier.weight(1f), maxLines = 1)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(weather.icon, fontSize = 27.sp)
+                        Text(weather.temperature, color = accent, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("${weather.description}   LOW ${weather.minimum}  /  HIGH ${weather.maximum}", color = ink, fontSize = small, maxLines = 1)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(accent.copy(alpha = .65f)))
+                HourlyForecastStrip(weather.hourly, small, ink)
+            }
+            "flip" -> Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(location, color = accent, fontSize = small, maxLines = 1)
+                    Text(date, color = ink.copy(alpha = .65f), fontSize = small)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, color = ink, fontSize = clock, lineHeight = clock, modifier = Modifier.weight(1f), maxLines = 1)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(weather.icon, fontSize = 29.sp)
+                        Text(weather.temperature, color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(weather.description, color = ink, fontSize = small)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("LOW  ${weather.minimum}", color = accent, fontSize = small)
+                    Text("HIGH  ${weather.maximum}", color = accent, fontSize = small)
+                }
+                HourlyForecastStrip(weather.hourly, small, ink)
+            }
+            "bento" -> Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1.3f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(ink.copy(alpha = .09f)).padding(8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Text(time, color = ink, fontSize = clock, maxLines = 1)
+                        Text(date, color = ink.copy(alpha = .7f), fontSize = small)
+                    }
+                    Column(Modifier.weight(.8f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(ink.copy(alpha = .09f)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(weather.icon, fontSize = 25.sp)
+                        Text(weather.temperature, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(weather.description, color = ink, fontSize = (small.value * .8f).sp, maxLines = 1)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("↓ ${weather.minimum}", color = ink, fontSize = small, modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = .09f)).padding(7.dp))
+                    Text("↑ ${weather.maximum}", color = ink, fontSize = small, modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = .09f)).padding(7.dp))
+                }
+                HourlyForecastStrip(weather.hourly, small, ink)
+            }
+            "pastel" -> Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(location, color = ink.copy(alpha = .75f), fontSize = small, maxLines = 1)
+                    Text(date, color = ink.copy(alpha = .65f), fontSize = small)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(time, color = ink, fontSize = clock, lineHeight = clock, maxLines = 1)
+                        Text(longDate, color = ink.copy(alpha = .65f), fontSize = small, maxLines = 1)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(weather.icon, fontSize = 28.sp)
+                        Text(weather.temperature, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(weather.description, color = ink, fontSize = small)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Min ${weather.minimum}", color = accent, fontSize = small, fontWeight = FontWeight.SemiBold)
+                    Text("Max ${weather.maximum}", color = accent, fontSize = small, fontWeight = FontWeight.SemiBold)
+                }
+                HourlyForecastStrip(weather.hourly, small, ink)
+            }
+            else -> Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(location, color = ink, fontSize = small, maxLines = 1)
+                    Text(date, color = ink.copy(alpha = .7f), fontSize = small)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, color = ink, fontSize = clock, lineHeight = clock, modifier = Modifier.weight(1f), maxLines = 1)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(weather.icon, fontSize = 30.sp)
+                        Text(weather.temperature, color = ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(weather.description, color = ink, fontSize = small)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Nem ${weather.humidity}  ·  Rüzgar ${weather.wind}", color = ink.copy(alpha = .7f), fontSize = small)
+                    Text("↓ ${weather.minimum}   ↑ ${weather.maximum}", color = ink, fontSize = small, fontWeight = FontWeight.SemiBold)
+                }
+                HourlyForecastStrip(weather.hourly, small, ink)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourlyForecastStrip(items: List<HourlyWeather>, fontSize: androidx.compose.ui.unit.TextUnit, foreground: Color) {
+    if (items.isEmpty()) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        items.take(6).forEach { item ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(item.time, color = foreground.copy(alpha = .68f), fontSize = (fontSize.value * .78f).sp, maxLines = 1)
+                Text(item.icon, fontSize = (fontSize.value * 1.2f).sp, maxLines = 1)
+                Text(item.temperature, color = foreground, fontSize = (fontSize.value * .9f).sp, maxLines = 1)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackground: TileBackgroundOption, transparentBackground: Boolean, modifier: Modifier = Modifier, onEnableAccess: () -> Unit, onOpenMediaApp: () -> Unit) {
