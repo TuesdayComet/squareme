@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntOffset
@@ -39,9 +40,35 @@ import kotlin.math.roundToInt
 /** Duvar kağıdının bir kez bulanıklaştırılmış hali; tüm cam kutular bunu paylaşır. */
 private class Backdrop(val blurred: ImageBitmap?) {
     var size by mutableStateOf(IntSize.Zero)
+    val pixels by lazy { blurred?.toPixelMap() }
 }
 
 private val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/**
+ * Returns a function that reads the blurred wallpaper color shown behind a point on screen,
+ * or null outside a Liquid Glass screen.
+ */
+@Composable
+internal fun rememberBackdropSampler(): ((Offset) -> Color?)? {
+    val backdrop = LocalLiquidGlassBackdrop.current ?: return null
+    return remember(backdrop) {
+        { point: Offset ->
+            val pixels = backdrop.pixels
+            val screen = backdrop.size
+            if (pixels == null || screen.width <= 0 || point == Offset.Unspecified) null else {
+                // Same center-crop mapping that liquidGlassSurface uses to draw the wallpaper.
+                val scale = max(screen.width.toFloat() / pixels.width, screen.height.toFloat() / pixels.height)
+                val x = ((point.x - (screen.width - pixels.width * scale) / 2f) / scale).toInt().coerceIn(0, pixels.width - 1)
+                val y = ((point.y - (screen.height - pixels.height * scale) / 2f) / scale).toInt().coerceIn(0, pixels.height - 1)
+                val color = pixels[x, y]
+                // Coarse steps avoid recomposing for tiny differences while a tile moves.
+                fun step(value: Float) = (value * 16f).roundToInt() / 16f
+                Color(step(color.red), step(color.green), step(color.blue))
+            }
+        }
+    }
+}
 
 private var cachedSource: ImageBitmap? = null
 private var cachedBlur: ImageBitmap? = null

@@ -963,7 +963,7 @@ internal fun WebSearchOverlay(apps: List<LaunchableApp>, tileBackground: TileBac
     var activeKey by remember(prefs, options) { mutableStateOf(readActiveSearchKey(prefs, options)) }
     val activeOption = options.firstOrNull { it.key == activeKey } ?: options.first()
 
-    val iconTint = tileIconTint(tileBackground)
+    val iconTint = glassIconTint(tileBackground).second
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }

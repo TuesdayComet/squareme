@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.window.Dialog
@@ -128,6 +129,11 @@ internal fun AppDrawerScreen(
     val hiddenApps = remember(prefs, customizationVersion) { readHiddenApps(prefs) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val clearSearchFocus: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
+    }
     var query by remember { mutableStateOf("") }
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var showAlphabetPicker by remember { mutableStateOf(false) }
@@ -161,6 +167,9 @@ internal fun AppDrawerScreen(
         }
     }
     val listState = rememberLazyListState()
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) clearSearchFocus()
+    }
     val scope = rememberCoroutineScope()
     val headerIndices = remember(rows) { rows.mapIndexedNotNull { index, row -> (row as? DrawerListRow.Header)?.letter?.let { it to index } }.toMap() }
     var activeLetter by remember { mutableStateOf<String?>(null) }
@@ -205,6 +214,11 @@ internal fun AppDrawerScreen(
         )
     } else Column(
         Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, _ -> clearSearchFocus() }
+                )
+            }
             .background(Color.Black.copy(alpha = 0.30f))
             .modernOverlay()
             .padding(start = 20.dp, end = 16.dp, top = 28.dp)
@@ -213,8 +227,11 @@ internal fun AppDrawerScreen(
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(48.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(themeAccent.copy(alpha = 0.20f))
+                .border(1.dp, themeAccent.copy(alpha = 0.38f), RoundedCornerShape(6.dp))
                 .clickable { searchFocusRequester.requestFocus(); keyboardController?.show() }
-                .padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                .padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text(androidx.compose.ui.res.stringResource(R.string.app_search_hint), color = launcherForegroundColor().copy(alpha = 0.72f), fontSize = 17.sp)
                 BasicTextField(
                     value = query,
@@ -225,7 +242,7 @@ internal fun AppDrawerScreen(
                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
                 )
             }
-            Box(Modifier.size(48.dp).background(tileBackground.brush).border(1.dp, launcherForegroundColor().copy(alpha = 0.35f), RoundedCornerShape(0.dp)).clickable(onClick = onOpenSettings), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).background(tileBackground.brush).border(1.dp, launcherForegroundColor().copy(alpha = 0.35f), RoundedCornerShape(0.dp)).clickable { clearSearchFocus(); onOpenSettings() }, contentAlignment = Alignment.Center) {
                 Text("⚙", color = iconTint, fontSize = 23.sp)
             }
         }
@@ -242,7 +259,7 @@ internal fun AppDrawerScreen(
                             Box(
                                 Modifier.size(40.dp)
                                     .border(1.5.dp, themeAccent, RoundedCornerShape(2.dp))
-                                    .clickable { showAlphabetPicker = true },
+                                    .clickable { clearSearchFocus(); showAlphabetPicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(row.letter, color = launcherForegroundColor(), fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 30.sp)
@@ -255,6 +272,7 @@ internal fun AppDrawerScreen(
                             Box {
                                 Row(Modifier.fillMaxWidth().height(58.dp).pointerInput(app.packageName) {
                                     awaitEachGesture {
+                                        clearSearchFocus()
                                         val down = awaitFirstDown(requireUnconsumed = false)
                                         val completed = withTimeoutOrNull(500L) {
                                             while (true) {
@@ -265,7 +283,11 @@ internal fun AppDrawerScreen(
                                             false
                                         }
                                         when (completed) {
-                                            true -> onLaunch(app)
+                                            true -> {
+                                                keyboardController?.hide()
+                                                focusManager.clearFocus(force = true)
+                                                onLaunch(app)
+                                            }
                                             null -> selectedPackage = app.packageName
                                             false -> Unit
                                         }
@@ -317,7 +339,7 @@ internal fun AppDrawerScreen(
                         return alphabet[index]
                     }
                     detectDragGestures(
-                        onDragStart = { jumpToLetter(letterAt(it.y)) },
+                        onDragStart = { clearSearchFocus(); jumpToLetter(letterAt(it.y)) },
                         onDrag = { change, _ -> change.consume(); jumpToLetter(letterAt(change.position.y)) }
                     )
                 },
@@ -401,6 +423,7 @@ internal fun AppDrawerScreen(
                                                 RoundedCornerShape(2.dp)
                                             )
                                             .clickable {
+                                                clearSearchFocus()
                                                 closeAlphabetPicker(letter)
                                             },
                                         contentAlignment = Alignment.Center

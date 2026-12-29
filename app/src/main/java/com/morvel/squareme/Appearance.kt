@@ -9,6 +9,12 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import com.morvel.squareme.ui.liquiddroid.rememberBackdropSampler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -256,9 +262,19 @@ private fun iconContrastRatio(first: Color, second: Color): Float {
     return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
 }
 
-private fun paletteIconColor(tileBackground: TileBackgroundOption, transparentFallback: Color): Color {
+/**
+ * [surface] is the color actually visible behind the icon. When null, the tile is treated
+ * as opaque and contrast is measured against the palette itself.
+ */
+private fun paletteIconColor(tileBackground: TileBackgroundOption, transparentFallback: Color, surface: Color? = null): Color {
     val visibleColors = tileBackground.colors.filter { it.alpha > 0.02f }
-    if (visibleColors.isEmpty()) return transparentFallback
+    if (visibleColors.isEmpty()) {
+        if (surface == null) return transparentFallback
+        val dark = Color(0xFF263A35)
+        val light = Color(0xFFF7F5F1)
+        return if (iconContrastRatio(dark, surface) >= iconContrastRatio(light, surface)) dark else light
+    }
+    val surfaces = surface?.let { listOf(it) } ?: visibleColors
 
     // The midpoint gives gradients a stable representative hue and brightness.
     val background = Color(
@@ -268,7 +284,7 @@ private fun paletteIconColor(tileBackground: TileBackgroundOption, transparentFa
         alpha = 1f
     )
     // Choose the light/dark direction that performs best across every stop in a gradient.
-    fun worstContrast(icon: Color): Float = visibleColors.minOf { iconContrastRatio(icon, it) }
+    fun worstContrast(icon: Color): Float = surfaces.minOf { iconContrastRatio(icon, it) }
     val blackContrast = worstContrast(Color.Black)
     val whiteContrast = worstContrast(Color.White)
     val targetLightness = blackContrast >= whiteContrast
@@ -304,6 +320,34 @@ internal fun tileIconTint(tileBackground: TileBackgroundOption): Color {
     }
 }
 
+
+/**
+ * Icon color for a home tile. On Liquid Glass tiles the icon keeps the palette hue, but its
+ * lightness follows what is really behind it: the wallpaper mixed with the see-through tint.
+ * Apply the returned modifier to the element that holds the icon.
+ */
+@Composable
+internal fun glassIconTint(tileBackground: TileBackgroundOption): Pair<Modifier, Color> {
+    val appearance = LocalAppearance.current
+    val solidTint = tileIconTint(tileBackground)
+    val sampler = rememberBackdropSampler()
+    val center = remember { mutableStateOf(Offset.Unspecified) }
+    val wallpaperColor by remember(sampler) { derivedStateOf { sampler?.invoke(center.value) } }
+    if (!appearance.isLiquidGlass) return Modifier to solidTint
+
+    val opacity = (1f - appearance.liquidGlassTransparency).coerceIn(0f, 1f)
+    val color = remember(tileBackground, wallpaperColor, opacity, solidTint) {
+        wallpaperColor?.let { wallpaper ->
+            val tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+            val surface = lerp(wallpaper, tint.copy(alpha = 1f), tint.alpha * opacity)
+            paletteIconColor(tileBackground, solidTint, surface)
+        } ?: solidTint
+    }
+    val modifier = Modifier.onGloballyPositioned {
+        center.value = it.positionInWindow() + Offset(it.size.width / 2f, it.size.height / 2f)
+    }
+    return modifier to color
+}
 
 private val modernDefaultBackdrop = Brush.verticalGradient(listOf(Color(0xFF0B1F44), Color(0xFF14509A), Color(0xFF1C8BD6)))
 

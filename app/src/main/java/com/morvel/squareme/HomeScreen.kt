@@ -509,8 +509,9 @@ internal fun HomeScreen(
                                             modifier = Modifier.fillMaxSize()
                                         ) else if (pinned != null) {
                                         val bitmap = remember(pinned.packageName, pinned.icon) { pinned.icon.toBitmap(96, 96).asImageBitmap() }
+                                        val (tintPosition, iconTint) = glassIconTint(tileBackground)
                                         Box(
-                                            Modifier.fillMaxSize().liquidGlassSurface(
+                                            Modifier.fillMaxSize().then(tintPosition).liquidGlassSurface(
                                                 shape = tileCornerShape,
                                                 normalBrush = tileBackground.brush,
                                                 tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
@@ -522,7 +523,7 @@ internal fun HomeScreen(
                                                 pinned.label,
                                                 Modifier.size(appIconSize),
                                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                                colorFilter = if (pinned.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground)) else null
+                                                colorFilter = if (pinned.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
                                             )
                                             NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
                                         }

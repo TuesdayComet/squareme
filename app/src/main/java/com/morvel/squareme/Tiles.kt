@@ -247,8 +247,10 @@ private fun ClassicWeatherClockTile(
     isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
     modifier: Modifier = Modifier
 ) {
+
+    val (tintPosition, foreground) = glassIconTint(tileBackground)
     val shape = LocalTileCornerShape.current
-    BoxWithConstraints(modifier.liquidGlassSurface(
+    BoxWithConstraints(modifier.then(tintPosition).liquidGlassSurface(
         shape = shape,
         normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
         tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
@@ -258,30 +260,30 @@ private fun ClassicWeatherClockTile(
         if (!isLarge) {
             Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                    Text(time, color = launcherForegroundColor(), fontSize = clockSize, maxLines = 1)
-                    Text(date, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
+                    Text(time, color = foreground, fontSize = clockSize, maxLines = 1)
+                    Text(date, color = foreground.copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${weather.icon} ${weather.temperature}", color = launcherForegroundColor(), fontSize = (clockSize.value * .48f).sp, maxLines = 1)
-                    Text(location, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
+                    Text("${weather.icon} ${weather.temperature}", color = foreground, fontSize = (clockSize.value * .48f).sp, maxLines = 1)
+                    Text(location, color = foreground.copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(time, color = launcherForegroundColor(), fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
-                        Text("$date · $longDate", color = launcherForegroundColor().copy(alpha = .72f), fontSize = infoSize, maxLines = 1)
+                        Text(time, color = foreground, fontSize = clockSize, lineHeight = clockSize, maxLines = 1)
+                        Text("$date · $longDate", color = foreground.copy(alpha = .72f), fontSize = infoSize, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(weather.icon, fontSize = 30.sp)
-                        Text(weather.temperature, color = launcherForegroundColor(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                        Text(weather.temperature, color = foreground, fontSize = 24.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Text(location, color = launcherForegroundColor(), fontSize = infoSize, maxLines = 1)
-                        Text(weather.description.ifBlank { " " }, color = launcherForegroundColor().copy(alpha = .78f), fontSize = infoSize, maxLines = 1)
+                        Text(location, color = foreground, fontSize = infoSize, maxLines = 1)
+                        Text(weather.description.ifBlank { " " }, color = foreground.copy(alpha = .78f), fontSize = infoSize, maxLines = 1)
                     }
                 }
             }
@@ -295,8 +297,10 @@ private fun GlassWeatherClockTile(
     isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
     modifier: Modifier = Modifier
 ) {
+
+    val (tintPosition, foreground) = glassIconTint(tileBackground)
     val shape = LocalTileCornerShape.current
-    BoxWithConstraints(modifier.liquidGlassSurface(
+    BoxWithConstraints(modifier.then(tintPosition).liquidGlassSurface(
         shape = shape,
         normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
         tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
@@ -305,34 +309,34 @@ private fun GlassWeatherClockTile(
         val small = (maxHeight.value * .105f).coerceIn(9f, 14f).sp
         Column(Modifier.fillMaxSize().padding(if (isLarge) 14.dp else 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(date, color = launcherForegroundColor().copy(alpha = .8f), fontSize = small)
-                Text("◦ LIVE", color = launcherForegroundColor().copy(alpha = .62f), fontSize = (small.value * .8f).sp)
+                Text(date, color = foreground.copy(alpha = .8f), fontSize = small)
+                Text("◦ LIVE", color = foreground.copy(alpha = .62f), fontSize = (small.value * .8f).sp)
             }
             if (isLarge) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(time, color = launcherForegroundColor(), fontSize = timeSize, lineHeight = timeSize, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(time, color = foreground, fontSize = timeSize, lineHeight = timeSize, modifier = Modifier.weight(1f), maxLines = 1)
                     Column(horizontalAlignment = Alignment.End) {
                         Text(weather.icon, fontSize = 29.sp)
-                        Text(weather.temperature, color = launcherForegroundColor(), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                        Text(weather.temperature, color = foreground, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                     }
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(launcherForegroundColor().copy(alpha = .10f)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(foreground.copy(alpha = .10f)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(location, color = launcherForegroundColor(), fontSize = small, maxLines = 1)
-                        Text(weather.description, color = launcherForegroundColor().copy(alpha = .75f), fontSize = (small.value * .9f).sp, maxLines = 1)
-                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = launcherForegroundColor().copy(alpha = .68f), fontSize = (small.value * .78f).sp, maxLines = 1)
+                        Text(location, color = foreground, fontSize = small, maxLines = 1)
+                        Text(weather.description, color = foreground.copy(alpha = .75f), fontSize = (small.value * .9f).sp, maxLines = 1)
+                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = foreground.copy(alpha = .68f), fontSize = (small.value * .78f).sp, maxLines = 1)
                     }
-                    Text("↓ ${weather.minimum}  ↑ ${weather.maximum}", color = launcherForegroundColor(), fontSize = small, fontWeight = FontWeight.Medium)
+                    Text("↓ ${weather.minimum}  ↑ ${weather.maximum}", color = foreground, fontSize = small, fontWeight = FontWeight.Medium)
                 }
-                HourlyForecastStrip(weather.hourly, small, launcherForegroundColor())
+                HourlyForecastStrip(weather.hourly, small, foreground)
             } else {
-                Text(time, color = launcherForegroundColor(), fontSize = timeSize, lineHeight = timeSize, maxLines = 1)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(launcherForegroundColor().copy(alpha = .10f)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(time, color = foreground, fontSize = timeSize, lineHeight = timeSize, maxLines = 1)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(foreground.copy(alpha = .10f)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(weather.icon, fontSize = 22.sp)
                     Spacer(Modifier.width(6.dp))
-                    Text(weather.temperature, color = launcherForegroundColor(), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(weather.temperature, color = foreground, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.width(6.dp))
-                    Text(location, color = launcherForegroundColor().copy(alpha = .78f), fontSize = small, maxLines = 1)
+                    Text(location, color = foreground.copy(alpha = .78f), fontSize = small, maxLines = 1)
                 }
             }
         }
@@ -345,8 +349,10 @@ private fun SplitWeatherClockTile(
     isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
     modifier: Modifier = Modifier
 ) {
+
+    val (tintPosition, foreground) = glassIconTint(tileBackground)
     val shape = LocalTileCornerShape.current
-    BoxWithConstraints(modifier.liquidGlassSurface(
+    BoxWithConstraints(modifier.then(tintPosition).liquidGlassSurface(
         shape = shape,
         normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
         tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
@@ -357,35 +363,35 @@ private fun SplitWeatherClockTile(
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1.1f)) {
-                        Text(time, color = launcherForegroundColor(), fontSize = timeSize, lineHeight = timeSize, maxLines = 1)
-                        Text(date, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize)
-                        Text(longDate, color = launcherForegroundColor().copy(alpha = .6f), fontSize = (infoSize.value * .85f).sp, maxLines = 1)
+                        Text(time, color = foreground, fontSize = timeSize, lineHeight = timeSize, maxLines = 1)
+                        Text(date, color = foreground.copy(alpha = .75f), fontSize = infoSize)
+                        Text(longDate, color = foreground.copy(alpha = .6f), fontSize = (infoSize.value * .85f).sp, maxLines = 1)
                     }
-                    Box(Modifier.width(1.dp).fillMaxHeight(.8f).background(launcherForegroundColor().copy(alpha = .22f)))
+                    Box(Modifier.width(1.dp).fillMaxHeight(.8f).background(foreground.copy(alpha = .22f)))
                     Column(Modifier.weight(.9f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(weather.icon, fontSize = 30.sp)
-                        Text(weather.temperature, color = launcherForegroundColor(), fontSize = 25.sp, fontWeight = FontWeight.Medium)
-                        Text(weather.description, color = launcherForegroundColor().copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
+                        Text(weather.temperature, color = foreground, fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                        Text(weather.description, color = foreground.copy(alpha = .75f), fontSize = infoSize, maxLines = 1)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Text(location, color = launcherForegroundColor(), fontSize = infoSize, maxLines = 1)
-                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = launcherForegroundColor().copy(alpha = .7f), fontSize = (infoSize.value * .78f).sp, maxLines = 1)
+                        Text(location, color = foreground, fontSize = infoSize, maxLines = 1)
+                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = foreground.copy(alpha = .7f), fontSize = (infoSize.value * .78f).sp, maxLines = 1)
                     }
-                    Text("↓ ${weather.minimum}   ↑ ${weather.maximum}", color = launcherForegroundColor(), fontSize = infoSize, fontWeight = FontWeight.Medium)
+                    Text("↓ ${weather.minimum}   ↑ ${weather.maximum}", color = foreground, fontSize = infoSize, fontWeight = FontWeight.Medium)
                 }
-                HourlyForecastStrip(weather.hourly, infoSize, launcherForegroundColor())
+                HourlyForecastStrip(weather.hourly, infoSize, foreground)
             }
         } else {
             Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(time, color = launcherForegroundColor(), fontSize = timeSize, maxLines = 1)
-                    Text(date, color = launcherForegroundColor().copy(alpha = .7f), fontSize = infoSize)
+                    Text(time, color = foreground, fontSize = timeSize, maxLines = 1)
+                    Text(date, color = foreground.copy(alpha = .7f), fontSize = infoSize)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(weather.icon, fontSize = 22.sp)
-                    Text(weather.temperature, color = launcherForegroundColor(), fontSize = 17.sp)
+                    Text(weather.temperature, color = foreground, fontSize = 17.sp)
                 }
             }
         }
@@ -399,7 +405,8 @@ private fun GalleryWeatherClockTile(
     isLarge: Boolean, transparentBackground: Boolean, tileBackground: TileBackgroundOption,
     modifier: Modifier = Modifier
 ) {
-    val foreground = launcherForegroundColor()
+
+    val (tintPosition, foreground) = glassIconTint(tileBackground)
     val base = when (style) {
         "cyber" -> Color(0xFF090D1C)
         "flip" -> Color(0xFF241B13)
@@ -408,18 +415,11 @@ private fun GalleryWeatherClockTile(
         "bento" -> Color(0xFF17202B)
         else -> Color(0xFFF1F2F3)
     }
-    val ink = if (style == "pastel" || style == "swiss") Color(0xFF20242B) else foreground
-    val accent = when (style) {
-        "cyber" -> Color(0xFF43E8FF)
-        "flip" -> Color(0xFFFFB45B)
-        "pastel" -> Color(0xFF9274B8)
-        "glassmorphism" -> Color(0xFFB9D8FF)
-        "bento" -> Color(0xFF80C7FF)
-        else -> Color(0xFF20242B)
-    }
+    val ink = foreground
+    val accent = foreground
     val shape = LocalTileCornerShape.current
     BoxWithConstraints(
-        modifier.liquidGlassSurface(
+        modifier.then(tintPosition).liquidGlassSurface(
             shape = shape,
             normalBrush = when {
                 transparentBackground -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
@@ -581,7 +581,8 @@ private fun HourlyForecastStrip(items: List<HourlyWeather>, fontSize: androidx.c
 
 @Composable
 internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackground: TileBackgroundOption, transparentBackground: Boolean, modifier: Modifier = Modifier, onEnableAccess: () -> Unit, onOpenMediaApp: () -> Unit) {
-    Row(modifier.liquidGlassSurface(
+    val (tintPosition, foreground) = glassIconTint(tileBackground)
+    Row(modifier.then(tintPosition).liquidGlassSurface(
         shape = LocalTileCornerShape.current,
         normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
         tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
@@ -603,7 +604,7 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
             Column(
                 Modifier.weight(1f).fillMaxWidth()
                     .then(if (!hasAccess) Modifier.clickable(onClick = onEnableAccess) else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 val heading = when {
@@ -617,19 +618,20 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
                     snapshot.hasSession -> androidx.compose.ui.res.stringResource(R.string.media_player)
                     else -> androidx.compose.ui.res.stringResource(R.string.media_player_tap_to_open)
                 }
-                Text(heading, color = launcherForegroundColor(), fontSize = titleSize, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
+                Text(heading, color = foreground, fontSize = titleSize, lineHeight = titleSize * 1.2f, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
                 Text(
                     subtitle,
-                    color = launcherForegroundColor().copy(alpha = 0.78f),
+                    color = foreground.copy(alpha = 0.78f),
                     fontSize = artistSize,
+                    lineHeight = artistSize * 1.2f,
                     maxLines = 1,
                     softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            val mediaIconTint = foreground
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                val mediaIconTint = tileIconTint(tileBackground)
                 Text("|◀", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
                 Text(if (snapshot.playing) "Ⅱ" else "▶", color = mediaIconTint, fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
                 Text("▶|", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
@@ -641,8 +643,8 @@ internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackgrou
 
 @Composable
 internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, folderIcon: String = "", modifier: Modifier = Modifier) {
-    val iconTint = tileIconTint(tileBackground)
-    BoxWithConstraints(modifier.liquidGlassSurface(
+    val (tintPosition, glassTint) = glassIconTint(tileBackground)
+    BoxWithConstraints(modifier.then(tintPosition).liquidGlassSurface(
         shape = LocalTileCornerShape.current,
         normalBrush = tileBackground.brush,
         tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
@@ -664,14 +666,14 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                 painter = androidx.compose.ui.res.painterResource(categoryDrawable),
                 contentDescription = androidx.compose.ui.res.stringResource(R.string.folder_icon_accessibility, folderIcon),
                 modifier = Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight) * 0.58f),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(iconTint)
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(glassTint)
             )
             // Circular folder tiles use an upward semicircle; other shapes keep the straight line.
             val isCircularFolder = TileCornerStyleStore.selected == TileCornerStyle.FULL &&
                 (maxWidth.value / maxHeight.value.coerceAtLeast(1f)) in 0.84f..1.18f
             if (isCircularFolder) {
                 // Resolve the composable color before entering Canvas' non-composable draw scope.
-                val folderForegroundColor = launcherForegroundColor()
+                val folderForegroundColor = glassTint
                 Canvas(
                     Modifier
                         .align(Alignment.TopCenter)
@@ -699,7 +701,7 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                         .fillMaxWidth()
                         .height(2.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(launcherForegroundColor().copy(alpha = 0.55f))
+                        .background(glassTint.copy(alpha = 0.55f))
                 )
             }
         } else {
@@ -717,14 +719,14 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                         icon,
                         contentDescription = null,
                         modifier = Modifier.size(iconSize),
-                        colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
+                        colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(glassTint) else null
                     )
                     NotificationBadge(notificationCounts[app.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(2.dp))
                 } }
             }
         }
-        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(1.dp).background(iconTint.copy(alpha = 0.38f)))
-        Box(Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp).background(iconTint.copy(alpha = 0.38f)))
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(1.dp).background(glassTint.copy(alpha = 0.38f)))
+        Box(Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp).background(glassTint.copy(alpha = 0.38f)))
         }
     }
 }
