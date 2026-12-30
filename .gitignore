@@ -33,3 +33,10 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Android Studio
+.idea/
+
+# Build outputs
+*.apk
+*.aab
