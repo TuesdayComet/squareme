@@ -15,11 +15,10 @@ This app uses the following open-source components. They are licensed under the 
   Copyright The Android Open Source Project
   developer.android.com/jetpack</string><string name="provider_gemini">Gemini</string><string name="provider_chatgpt">ChatGPT</string><string name="provider_claude">Claude</string><string name="app_language">App language</string><string name="language_system_default">System default</string><string name="language_english">English</string><string name="language_turkish">Türkçe</string><string name="language_japanese">日本語</string><string name="language_arabic">العربية</string><string name="language_russian">Русский</string><string name="language_spanish">Español</string><string name="language_german">Deutsch</string><string name="language_close">Close</string><string name="double_tap_lock_title">Double-tap to lock screen</string>
     <string name="liquid_glass">Liquid Glass</string>
-  <string name="notification_shade_accessibility_description">Allows Squareme to provide notification shade accessibility features.</string>
     <string name="liquid_glass_description">Soft light, translucent glass</string>
     <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
 
-    <!-- Additional built-in wallpapers -->
+    
     <string name="wallpaper_pastel_sakura">Pastel Sakura</string>
     <string name="wallpaper_mint_breeze">Mint Breeze</string>
     <string name="wallpaper_peach_cloud">Peach Cloud</string>
@@ -30,4 +29,8 @@ This app uses the following open-source components. They are licensed under the 
     <string name="wallpaper_manzara_gol">Lake View</string>
     <string name="wallpaper_manzara_gunbatimi">Sunset View</string>
     <string name="wallpaper_manzara_sakura">Sakura View</string>
-<string name="squareme_project">Squareme project</string><string name="squareme_github_description">View the source code and contribute on GitHub.</string><string name="squareme_unlicense_notice">Squareme is released under The Unlicense. You are free to use, modify, copy, and distribute this project.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Free to use, modify, copy, and distribute.</string><string name="third_party_components">Third-party open-source components</string><string name="apache_license_only">Read the full Apache License 2.0 text.</string></resources>
+<string name="squareme_project">Squareme project</string><string name="squareme_github_description">View the source code and contribute on GitHub.</string><string name="squareme_unlicense_notice">Squareme is released under The Unlicense. You are free to use, modify, copy, and distribute this project.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Free to use, modify, copy, and distribute.</string><string name="third_party_components">Third-party open-source components</string><string name="apache_license_only">Read the full Apache License 2.0 text.</string><string name="latest_apps_folder">Latest Apps</string><string name="folder_icon_latest">Latest Apps</string>    <string name="shortcut_pin_failed">Could not add shortcut to home screen</string>
+    <string name="shortcut_launch_failed">Could not open shortcut</string>
+    <string name="pinned_shortcut_fallback">Shortcut</string>
+    <string name="shortcuts_folder">Shortcuts</string>
+<string name="folder_icon_general">General</string><string name="folder_icon_recent">Recent</string><string name="folder_icon_shortcuts">Shortcuts</string></resources>

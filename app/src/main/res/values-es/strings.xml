@@ -18,7 +18,7 @@ This app uses the following open-source components. They are licensed under the 
     <string name="liquid_glass_description">Soft light, translucent glass</string>
     <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
 
-    <!-- Additional built-in wallpapers -->
+    
     <string name="wallpaper_pastel_sakura">Sakura pastel</string>
     <string name="wallpaper_mint_breeze">Brisa de menta</string>
     <string name="wallpaper_peach_cloud">Nube de melocotón</string>
@@ -29,4 +29,8 @@ This app uses the following open-source components. They are licensed under the 
     <string name="wallpaper_manzara_gol">Paisaje del lago</string>
     <string name="wallpaper_manzara_gunbatimi">Atardecer</string>
     <string name="wallpaper_manzara_sakura">Paisaje de sakura</string>
-<string name="squareme_project">Proyecto Squareme</string><string name="squareme_github_description">Consulta el código fuente y contribuye en GitHub.</string><string name="squareme_unlicense_notice">Squareme se publica bajo The Unlicense. Puedes usar, modificar, copiar y distribuir este proyecto libremente.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Uso, modificación, copia y distribución libres.</string><string name="third_party_components">Componentes de código abierto de terceros</string><string name="apache_license_only">Leer el texto completo de Apache License 2.0.</string></resources>
+<string name="squareme_project">Proyecto Squareme</string><string name="squareme_github_description">Consulta el código fuente y contribuye en GitHub.</string><string name="squareme_unlicense_notice">Squareme se publica bajo The Unlicense. Puedes usar, modificar, copiar y distribuir este proyecto libremente.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Uso, modificación, copia y distribución libres.</string><string name="third_party_components">Componentes de código abierto de terceros</string><string name="apache_license_only">Leer el texto completo de Apache License 2.0.</string><string name="latest_apps_folder">Aplicaciones recientes</string><string name="folder_icon_latest">Aplicaciones recientes</string>    <string name="shortcut_pin_failed">No se pudo añadir el acceso directo a la pantalla de inicio</string>
+    <string name="shortcut_launch_failed">No se pudo abrir el acceso directo</string>
+    <string name="pinned_shortcut_fallback">Acceso directo</string>
+    <string name="shortcuts_folder">Accesos directos</string>
+<string name="folder_icon_general">General</string><string name="folder_icon_recent">Recientes</string><string name="folder_icon_shortcuts">Accesos directos</string></resources>

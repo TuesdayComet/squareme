@@ -18,7 +18,7 @@ This app uses the following open-source components. They are licensed under the 
     <string name="liquid_glass_description">Soft light, translucent glass</string>
     <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
 
-    <!-- Additional built-in wallpapers -->
+    
     <string name="wallpaper_pastel_sakura">ساكورا بألوان باستيل</string>
     <string name="wallpaper_mint_breeze">نسيم النعناع</string>
     <string name="wallpaper_peach_cloud">سحابة الخوخ</string>
@@ -29,4 +29,8 @@ This app uses the following open-source components. They are licensed under the 
     <string name="wallpaper_manzara_gol">منظر البحيرة</string>
     <string name="wallpaper_manzara_gunbatimi">منظر الغروب</string>
     <string name="wallpaper_manzara_sakura">منظر الساكورا</string>
-<string name="squareme_project">مشروع Squareme</string><string name="squareme_github_description">عرض الشفرة المصدرية والمساهمة عبر GitHub.</string><string name="squareme_unlicense_notice">يُنشر Squareme بموجب The Unlicense. يمكنك استخدام هذا المشروع وتعديله ونسخه وتوزيعه بحرية.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">استخدام وتعديل ونسخ وتوزيع بحرية.</string><string name="third_party_components">مكونات مفتوحة المصدر من جهات خارجية</string><string name="apache_license_only">اقرأ النص الكامل لترخيص Apache 2.0.</string></resources>
+<string name="squareme_project">مشروع Squareme</string><string name="squareme_github_description">عرض الشفرة المصدرية والمساهمة عبر GitHub.</string><string name="squareme_unlicense_notice">يُنشر Squareme بموجب The Unlicense. يمكنك استخدام هذا المشروع وتعديله ونسخه وتوزيعه بحرية.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">استخدام وتعديل ونسخ وتوزيع بحرية.</string><string name="third_party_components">مكونات مفتوحة المصدر من جهات خارجية</string><string name="apache_license_only">اقرأ النص الكامل لترخيص Apache 2.0.</string><string name="latest_apps_folder">أحدث التطبيقات</string><string name="folder_icon_latest">أحدث التطبيقات</string>    <string name="shortcut_pin_failed">تعذرت إضافة الاختصار إلى الشاشة الرئيسية</string>
+    <string name="shortcut_launch_failed">تعذر فتح الاختصار</string>
+    <string name="pinned_shortcut_fallback">اختصار</string>
+    <string name="shortcuts_folder">الاختصارات</string>
+<string name="folder_icon_general">عام</string><string name="folder_icon_recent">الأخيرة</string><string name="folder_icon_shortcuts">اختصارات</string></resources>

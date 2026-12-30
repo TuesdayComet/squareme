@@ -18,7 +18,7 @@ Bu uygulama aşağıdaki açık kaynak bileşenleri kullanır. Hepsi Apache Lice
     <string name="liquid_glass_description">Soft light, translucent glass</string>
     <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
 
-    <!-- Additional built-in wallpapers -->
+    
     <string name="wallpaper_pastel_sakura">Pastel Sakura</string>
     <string name="wallpaper_mint_breeze">Nane Esintisi</string>
     <string name="wallpaper_peach_cloud">Şeftali Bulutu</string>
@@ -29,4 +29,8 @@ Bu uygulama aşağıdaki açık kaynak bileşenleri kullanır. Hepsi Apache Lice
     <string name="wallpaper_manzara_gol">Göl Manzarası</string>
     <string name="wallpaper_manzara_gunbatimi">Gün Batımı Manzarası</string>
     <string name="wallpaper_manzara_sakura">Sakura Manzarası</string>
-<string name="squareme_project">Squareme projesi</string><string name="squareme_github_description">Kaynak kodunu görüntüleyin ve GitHub üzerinden katkıda bulunun.</string><string name="squareme_unlicense_notice">Squareme The Unlicense lisansı altında yayımlanır. Bu projeyi özgürce kullanabilir, değiştirebilir, kopyalayabilir ve dağıtabilirsiniz.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Özgürce kullanma, değiştirme, kopyalama ve dağıtma.</string><string name="third_party_components">Üçüncü taraf açık kaynak bileşenleri</string><string name="apache_license_only">Apache License 2.0 tam metnini okuyun.</string></resources>
+<string name="squareme_project">Squareme projesi</string><string name="squareme_github_description">Kaynak kodunu görüntüleyin ve GitHub üzerinden katkıda bulunun.</string><string name="squareme_unlicense_notice">Squareme The Unlicense lisansı altında yayımlanır. Bu projeyi özgürce kullanabilir, değiştirebilir, kopyalayabilir ve dağıtabilirsiniz.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Özgürce kullanma, değiştirme, kopyalama ve dağıtma.</string><string name="third_party_components">Üçüncü taraf açık kaynak bileşenleri</string><string name="apache_license_only">Apache License 2.0 tam metnini okuyun.</string><string name="latest_apps_folder">Son Uygulamalar</string><string name="folder_icon_latest">Son Uygulamalar</string>    <string name="shortcut_pin_failed">Kısayol ana ekrana eklenemedi</string>
+    <string name="shortcut_launch_failed">Kısayol açılamadı</string>
+    <string name="pinned_shortcut_fallback">Kısayol</string>
+    <string name="shortcuts_folder">Kısayollar</string>
+<string name="folder_icon_general">Genel</string><string name="folder_icon_recent">Son Kullanılanlar</string><string name="folder_icon_shortcuts">Kısayollar</string></resources>

@@ -18,7 +18,7 @@ This app uses the following open-source components. They are licensed under the 
     <string name="liquid_glass_description">Soft light, translucent glass</string>
     <string name="liquid_glass_requires_android_15">Requires Android 15 or newer</string>
 
-    <!-- Additional built-in wallpapers -->
+    
     <string name="wallpaper_pastel_sakura">Пастельная сакура</string>
     <string name="wallpaper_mint_breeze">Мятный бриз</string>
     <string name="wallpaper_peach_cloud">Персиковое облако</string>
@@ -29,4 +29,8 @@ This app uses the following open-source components. They are licensed under the 
     <string name="wallpaper_manzara_gol">Озёрный пейзаж</string>
     <string name="wallpaper_manzara_gunbatimi">Закатный пейзаж</string>
     <string name="wallpaper_manzara_sakura">Пейзаж с сакурой</string>
-<string name="squareme_project">Проект Squareme</string><string name="squareme_github_description">Просмотр исходного кода и участие в разработке на GitHub.</string><string name="squareme_unlicense_notice">Squareme распространяется по лицензии The Unlicense. Вы можете свободно использовать, изменять, копировать и распространять этот проект.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Свободное использование, изменение, копирование и распространение.</string><string name="third_party_components">Сторонние компоненты с открытым исходным кодом</string><string name="apache_license_only">Читать полный текст Apache License 2.0.</string></resources>
+<string name="squareme_project">Проект Squareme</string><string name="squareme_github_description">Просмотр исходного кода и участие в разработке на GitHub.</string><string name="squareme_unlicense_notice">Squareme распространяется по лицензии The Unlicense. Вы можете свободно использовать, изменять, копировать и распространять этот проект.</string><string name="the_unlicense">The Unlicense</string><string name="unlicense_summary">Свободное использование, изменение, копирование и распространение.</string><string name="third_party_components">Сторонние компоненты с открытым исходным кодом</string><string name="apache_license_only">Читать полный текст Apache License 2.0.</string><string name="latest_apps_folder">Последние приложения</string><string name="folder_icon_latest">Последние приложения</string>    <string name="shortcut_pin_failed">Не удалось добавить ярлык на главный экран</string>
+    <string name="shortcut_launch_failed">Не удалось открыть ярлык</string>
+    <string name="pinned_shortcut_fallback">Ярлык</string>
+    <string name="shortcuts_folder">Ярлыки</string>
+<string name="folder_icon_general">Общие</string><string name="folder_icon_recent">Недавние</string><string name="folder_icon_shortcuts">Ярлыки</string></resources>
