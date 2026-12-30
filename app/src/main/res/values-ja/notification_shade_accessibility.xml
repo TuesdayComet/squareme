@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_shade_accessibility_description">ユーザー補助機能の操作を使用して、Squareme が通知シェードを開けるようにします。</string>
+</resources>

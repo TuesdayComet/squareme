@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_shade_accessibility_description">Allows Squareme to open the notification shade using an accessibility action.</string>
+</resources>

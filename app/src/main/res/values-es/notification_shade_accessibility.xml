@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_shade_accessibility_description">Permite que Squareme abra el panel de notificaciones mediante una acción de accesibilidad.</string>
+</resources>
