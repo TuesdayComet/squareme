@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +54,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,8 +82,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -115,22 +123,29 @@ private val folderIconOptions = listOf(
     FolderIconOption("work", R.string.folder_icon_work, R.drawable.ic_folder_work),
     FolderIconOption("media", R.string.folder_icon_media, R.drawable.ic_folder_media),
     FolderIconOption("browsers", R.string.folder_icon_browsers, R.drawable.ic_folder_browsers),
-    FolderIconOption("ai", R.string.folder_icon_ai, R.drawable.ic_folder_ai)
+    FolderIconOption("ai", R.string.folder_icon_ai, R.drawable.ic_folder_ai),
+    FolderIconOption("general", R.string.folder_icon_general, R.drawable.ic_folder_latest),
+    FolderIconOption("recent", R.string.folder_icon_recent, R.drawable.ic_folder_recent),
+    FolderIconOption("shortcuts", R.string.folder_icon_shortcuts, R.drawable.ic_folder_shortcuts)
 )
 
 @Composable
-internal fun FolderDialog(folderId: String, name: String, members: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, onDismiss: () -> Unit, sourceBounds: Rect? = null, onRename: () -> Unit, onLaunch: (LaunchableApp) -> Unit, onMoveToHome: (LaunchableApp) -> Unit) {
+internal fun FolderDialog(folderId: String, name: String, members: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, onDismiss: () -> Unit, sourceBounds: Rect? = null, onRename: () -> Unit, onLaunch: (LaunchableApp) -> Unit, onMoveToHome: (LaunchableApp, Offset?) -> Unit) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("launcher", 0)
+    val folderRefreshVersion by HomeTileRefreshSignal.version.collectAsState()
     val tileCornerShape = LocalTileCornerShape.current
-    val ids = remember(folderId, members) { members.map { "app:$it" } }
+    val ids = remember(folderId, members) { members.distinct().map { "app:$it" } }
     var order by remember(folderId, members) { mutableStateOf((prefs.getString("folder_order:$folderId", "").orEmpty().split(",").filter { it in ids } + ids).distinct()) }
     var sizes by remember(folderId, members) { mutableStateOf(ids.associateWith { id -> prefs.getString("folder_size:$folderId:$id", "2x2") ?: "2x2" }) }
-    var positions by remember(folderId, members) {
+    // More than six apps switches the entire app grid to compact 1x1 tiles.
+    // Stored individual sizes are retained and restored when the folder shrinks again.
+    val effectiveSizes = if (ids.size > 6) ids.associateWith { "1x1" } else sizes
+    var positions by remember(folderId, members, effectiveSizes) {
         mutableStateOf<Map<String, TilePosition>>(ids.fold(linkedMapOf<String, TilePosition>()) { acc, id ->
             val values = prefs.getString("folder_pos:$folderId:$id", null)?.split(',')?.mapNotNull(String::toIntOrNull)
             val requested = if (values?.size == 2) TilePosition(values[0], values[1]) else TilePosition(0, 0)
-            acc[id] = findFreePosition(id, requested, sizes, acc)
+            acc[id] = findFreePosition(id, requested, effectiveSizes, acc)
             acc
         })
     }
@@ -144,6 +159,16 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
     var closing by remember(folderId) { mutableStateOf(false) }
     val dismissCallback by rememberUpdatedState(onDismiss)
     val scope = rememberCoroutineScope()
+    var dialogBoundsRoot by remember(folderId) { mutableStateOf(Rect.Zero) }
+    var dialogOriginRoot by remember(folderId) { mutableStateOf(Offset.Zero) }
+    var dialogOriginScreen by remember(folderId) { mutableStateOf(Offset.Zero) }
+    var rootOriginRoot by remember(folderId) { mutableStateOf(Offset.Zero) }
+    var draggedOutsideApp by remember(folderId) { mutableStateOf<LaunchableApp?>(null) }
+    var draggedOutsideCenter by remember(folderId) { mutableStateOf<Offset?>(null) }
+    var draggedTileWidth by remember(folderId) { mutableStateOf(56.dp) }
+    var draggedTileHeight by remember(folderId) { mutableStateOf(56.dp) }
+    var draggingOutside by remember(folderId) { mutableStateOf(false) }
+    var keepBackgroundClearWhileClosing by remember(folderId) { mutableStateOf(false) }
     val closeFolder: () -> Unit = {
         if (!closing) {
             closing = true
@@ -153,7 +178,27 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
             }
         }
     }
-    Dialog(onDismissRequest = closeFolder) {
+    Dialog(
+        onDismissRequest = closeFolder,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val normalDimAmount = remember(dialogWindow) {
+            dialogWindow?.attributes?.dimAmount?.takeIf { it > 0f } ?: 0.32f
+        }
+        SideEffect {
+            dialogWindow?.setDimAmount(
+                if (draggingOutside || keepBackgroundClearWhileClosing) 0f else normalDimAmount
+            )
+        }
+        DisposableEffect(dialogWindow, normalDimAmount) {
+            onDispose { dialogWindow?.setDimAmount(normalDimAmount) }
+        }
+        Box(
+            Modifier.fillMaxSize().onGloballyPositioned { coords ->
+                rootOriginRoot = coords.localToRoot(Offset.Zero)
+            }
+        ) {
         var targetBounds by remember { mutableStateOf<Rect?>(null) }
         var entered by remember { mutableStateOf(false) }
         val progress by animateFloatAsState(
@@ -166,10 +211,23 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
         }
         Column(
             Modifier
-                .fillMaxWidth()
+                .align(Alignment.Center)
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 560.dp)
+                .heightIn(max = 760.dp)
                 .onGloballyPositioned { coords ->
-                    val p = coords.localToScreen(Offset.Zero)
-                    targetBounds = Rect(p.x, p.y, p.x + coords.size.width, p.y + coords.size.height)
+                    val root = coords.localToRoot(Offset.Zero)
+                    val screen = coords.localToScreen(Offset.Zero)
+                    dialogOriginRoot = root
+                    dialogOriginScreen = screen
+                    dialogBoundsRoot = Rect(
+                        root.x, root.y,
+                        root.x + coords.size.width, root.y + coords.size.height
+                    )
+                    targetBounds = Rect(
+                        screen.x, screen.y,
+                        screen.x + coords.size.width, screen.y + coords.size.height
+                    )
                 }
                 .graphicsLayer {
                     val target = targetBounds
@@ -258,26 +316,70 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val unitPx = with(density) { step.toPx() }
                 val origin = remember { mutableStateOf(Offset.Zero) }
-                val bottom = order.maxOfOrNull { id -> (positions[id]?.y ?: 0) + tileUnits(id, sizes).second } ?: 1
+                val bottom = order.maxOfOrNull { id -> (positions[id]?.y ?: 0) + tileUnits(id, effectiveSizes).second } ?: 1
                 Box(Modifier.fillMaxWidth().height(cell * bottom + gap * (bottom - 1)).onGloballyPositioned { origin.value = it.localToRoot(Offset.Zero) }) {
                     order.forEach { id ->
                         val app = apps.firstOrNull { it.packageName == id.removePrefix("app:") } ?: return@forEach
-                        val (wide, high) = tileUnits(id, sizes)
+                        val (wide, high) = tileUnits(id, effectiveSizes)
                         val width = cell * wide + gap * (wide - 1)
                         val height = cell * high + gap * (high - 1)
                         val appIconSize = minOf(width, height) * 0.42f
                         val pos = positions[id] ?: TilePosition(0, 0)
                         val icon = remember(app.packageName, app.icon) { app.icon.toBitmap(96, 96).asImageBitmap() }
                         Box(Modifier.offset(step * pos.x, step * pos.y)) {
-                            DragReorderTile(id, width, height, onTileDrag = {}, onClick = { onLaunch(app) }, onLongPress = { menuTarget = id }, onDrop = { target ->
-                                val x = ((target.x - origin.value.x - with(density) { width.toPx() } / 2f) / unitPx).roundToInt().coerceIn(0, 6 - wide)
-                                val y = ((target.y - origin.value.y - with(density) { height.toPx() } / 2f) / unitPx).roundToInt().coerceAtLeast(0)
-                                positions = resolveTilePlacement(id, TilePosition(x, y), order, sizes, positions)
-                                order = order.sortedWith(compareBy<String> { positions[it]?.y ?: 0 }.thenBy { positions[it]?.x ?: 0 })
-                                val edit = prefs.edit().putString("folder_order:$folderId", order.joinToString(","))
-                                positions.forEach { (key, p) -> edit.putString("folder_pos:$folderId:$key", "${p.x},${p.y}") }
-                                edit.apply()
-                            }) {
+                            DragReorderTile(
+                                id, width, height,
+                                onTileDrag = {},
+                                onDragPosition = { center ->
+                                    if (center == null) {
+                                        draggedOutsideApp = null
+                                        draggedOutsideCenter = null
+                                        draggingOutside = false
+                                    } else {
+                                        val outside = center.x < dialogBoundsRoot.left ||
+                                            center.x > dialogBoundsRoot.right ||
+                                            center.y < dialogBoundsRoot.top ||
+                                            center.y > dialogBoundsRoot.bottom
+                                        draggingOutside = outside
+                                        if (outside) {
+                                            draggedOutsideApp = app
+                                            draggedOutsideCenter = center
+                                            // Outside the folder, show a compact 1x1 tile.
+                                            // The source tile remains at its saved folder size and
+                                            // reappears at that size as soon as the pointer returns.
+                                            draggedTileWidth = cell
+                                            draggedTileHeight = cell
+                                        } else {
+                                            draggedOutsideApp = null
+                                            draggedOutsideCenter = null
+                                            draggedTileWidth = width
+                                            draggedTileHeight = height
+                                        }
+                                    }
+                                },
+                                onClick = { onLaunch(app) },
+                                onLongPress = { menuTarget = id },
+                                onDrop = { target ->
+                                    val outsideFolder = target.x < dialogBoundsRoot.left ||
+                                        target.x > dialogBoundsRoot.right ||
+                                        target.y < dialogBoundsRoot.top ||
+                                        target.y > dialogBoundsRoot.bottom
+                                    if (outsideFolder) {
+                                        keepBackgroundClearWhileClosing = true
+                                        val screenTarget = dialogOriginScreen + (target - dialogOriginRoot)
+                                        onMoveToHome(app, screenTarget)
+                                        closeFolder()
+                                    } else {
+                                        val x = ((target.x - origin.value.x - with(density) { width.toPx() } / 2f) / unitPx).roundToInt().coerceIn(0, 6 - wide)
+                                        val y = ((target.y - origin.value.y - with(density) { height.toPx() } / 2f) / unitPx).roundToInt().coerceAtLeast(0)
+                                        positions = resolveTilePlacement(id, TilePosition(x, y), order, effectiveSizes, positions)
+                                        order = order.sortedWith(compareBy<String> { positions[it]?.y ?: 0 }.thenBy { positions[it]?.x ?: 0 })
+                                        val edit = prefs.edit().putString("folder_order:$folderId", order.joinToString(","))
+                                        positions.forEach { (key, p) -> edit.putString("folder_pos:$folderId:$key", "${p.x},${p.y}") }
+                                        edit.apply()
+                                    }
+                                }
+                            ) {
                                 Box(Modifier.fillMaxSize().clip(tileCornerShape).background(tileBackground.brush), contentAlignment = Alignment.Center) {
                                     androidx.compose.foundation.Image(
                                         icon,
@@ -290,18 +392,24 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                 }
                             }
                             DropdownMenu(expanded = menuTarget == id, onDismissRequest = { menuTarget = null }) {
-                                listOf("1x1", "2x2", "4x2").forEach { option ->
-                                    DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.tile_size, option)) }, onClick = {
-                                        val next = sizes + (id to option)
-                                        positions = resolveTilePlacement(id, positions[id] ?: TilePosition(0, 0), order, next, positions)
-                                        sizes = next
-                                        val edit = prefs.edit().putString("folder_size:$folderId:$id", option)
-                                        positions.forEach { (key, p) -> edit.putString("folder_pos:$folderId:$key", "${p.x},${p.y}") }
-                                        edit.apply()
-                                        menuTarget = null
-                                    })
+                                if (ids.size <= 6) {
+                                    listOf("1x1", "2x2", "4x2").forEach { option ->
+                                        DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.tile_size, option)) }, onClick = {
+                                            val next = sizes + (id to option)
+                                            positions = resolveTilePlacement(id, positions[id] ?: TilePosition(0, 0), order, next, positions)
+                                            sizes = next
+                                            val edit = prefs.edit().putString("folder_size:$folderId:$id", option)
+                                            positions.forEach { (key, p) -> edit.putString("folder_pos:$folderId:$key", "${p.x},${p.y}") }
+                                            edit.apply()
+                                            menuTarget = null
+                                        })
+                                    }
                                 }
-                                DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.move_to_home)) }, onClick = { onMoveToHome(app); menuTarget = null })
+                                DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.move_to_home)) }, onClick = {
+                                    onMoveToHome(app, null)
+                                    menuTarget = null
+                                    closeFolder()
+                                })
                                 DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.app_info_menu)) }, onClick = {
                                     context.launchSafely(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")), R.string.app_info_failed)
                                     menuTarget = null
@@ -315,6 +423,81 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                     }
                 }
             }
+            val folderShortcutIds = remember(folderId, folderRefreshVersion) {
+                prefs.getString("folder_shortcut_ids:$folderId", "").orEmpty()
+                    .split(',').filter(String::isNotBlank)
+            }
+            if (folderShortcutIds.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(context.getString(R.string.shortcuts_folder), color = launcherForegroundColor(), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                folderShortcutIds.forEach { shortcutId ->
+                    val shortcutIcon = remember(shortcutId) {
+                        PinnedShortcutStore.iconFile(context, shortcutId)?.let { file ->
+                            if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() else null
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                            .background(tileBackground.brush)
+                            .clickable {
+                                closeFolder()
+                                PinnedShortcutStore.launch(context, shortcutId)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (shortcutIcon != null) {
+                            androidx.compose.foundation.Image(shortcutIcon, null, Modifier.size(32.dp))
+                        } else {
+                            Text("↗", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.size(32.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(PinnedShortcutStore.label(context, shortcutId), color = launcherForegroundColor(), modifier = Modifier.weight(1f))
+                        Text("×", color = launcherForegroundColor(), fontSize = 22.sp,
+                            modifier = Modifier.clickable {
+                                PinnedShortcutStore.remove(context, shortcutId)
+                                HomeTileRefreshSignal.requestRefresh()
+                            }.padding(horizontal = 8.dp))
+                    }
+                }
+            }
+        }
+        // A dragged tile is painted in this full-window layer once it leaves the
+        // scrollable folder panel, so the scroll viewport cannot clip it.
+        val previewApp = draggedOutsideApp
+        val previewCenter = draggedOutsideCenter
+        if (previewApp != null && previewCenter != null) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val previewBitmap = remember(previewApp.packageName, previewApp.icon) {
+                previewApp.icon.toBitmap(96, 96).asImageBitmap()
+            }
+            val previewWidthPx = with(density) { draggedTileWidth.toPx() }
+            val previewHeightPx = with(density) { draggedTileHeight.toPx() }
+            val localCenter = previewCenter - rootOriginRoot
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(
+                            (localCenter.x - previewWidthPx / 2f).roundToInt(),
+                            (localCenter.y - previewHeightPx / 2f).roundToInt()
+                        )
+                    }
+                    .size(draggedTileWidth, draggedTileHeight)
+                    .clip(tileCornerShape)
+                    .background(tileBackground.brush),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Image(
+                    previewBitmap,
+                    contentDescription = previewApp.label,
+                    modifier = Modifier.size(minOf(draggedTileWidth, draggedTileHeight) * 0.42f),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = if (previewApp.isLawnicon) {
+                        androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground))
+                    } else null
+                )
+            }
+        }
         }
     }
 }

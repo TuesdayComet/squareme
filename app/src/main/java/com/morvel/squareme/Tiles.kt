@@ -659,6 +659,9 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
             "media" -> R.drawable.ic_folder_media
             "browsers" -> R.drawable.ic_folder_browsers
             "ai" -> R.drawable.ic_folder_ai
+            "latest", "general" -> R.drawable.ic_folder_latest
+            "recent" -> R.drawable.ic_folder_recent
+            "shortcuts" -> R.drawable.ic_folder_shortcuts
             else -> null
         }
         if (categoryDrawable != null) {
@@ -666,6 +669,8 @@ internal fun FolderTile(packageNames: List<String>, apps: List<LaunchableApp>, t
                 painter = androidx.compose.ui.res.painterResource(categoryDrawable),
                 contentDescription = androidx.compose.ui.res.stringResource(R.string.folder_icon_accessibility, folderIcon),
                 modifier = Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight) * 0.58f),
+                // All folder symbols use the same adaptive foreground color. The
+                // drawable paths are monochrome so the wallpaper-aware tint remains visible.
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(glassTint)
             )
             // Circular folder tiles use an upward semicircle; other shapes keep the straight line.

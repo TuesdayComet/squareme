@@ -96,6 +96,21 @@ private fun localizedFolderName(savedName: String?, context: android.content.Con
     return if (savedName.isNullOrBlank() || savedName == "Klasör" || savedName == "Folder") defaultName else savedName
 }
 
+/** Remove every persisted preference key owned by a folder. Installed apps are untouched. */
+private fun removeFolderMetadata(
+    prefs: android.content.SharedPreferences,
+    edit: android.content.SharedPreferences.Editor,
+    folderId: String
+) {
+    listOf(
+        "folder_apps", "folder_name", "folder_color", "folder_backdrop_color",
+        "folder_icon", "folder_order", "folder_shortcut_ids"
+    ).forEach { key -> edit.remove("$key:$folderId") }
+    prefs.all.keys
+        .filter { it.startsWith("folder_pos:$folderId:") || it.startsWith("folder_size:$folderId:") }
+        .forEach { edit.remove(it) }
+}
+
 @Composable
 internal fun HomeScreen(
     apps: List<LaunchableApp>,
@@ -185,27 +200,202 @@ internal fun HomeScreen(
     val folderTileBounds = remember { mutableStateMapOf<String, Rect>() }
     var hoveredDropTarget by remember { mutableStateOf<String?>(null) }
     var renameFolder by remember { mutableStateOf<String?>(null) }
-    // Remove empty folders from the home screen (while no folder dialog is open).
+    val homeGridOriginScreen = remember { mutableStateOf(Offset.Zero) }
+    var homeGridCellPx by remember { mutableFloatStateOf(0f) }
+    var homeGridStepPx by remember { mutableFloatStateOf(0f) }
+    // Remove empty folders and dissolve ordinary folders with one remaining app.
+    // Dedicated Recent Apps / Shortcuts folders retain their special identity.
     LaunchedEffect(openFolder, homeRefreshVersion) {
         if (openFolder != null) return@LaunchedEffect
         val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank)
-        val empty = folders.filter { prefs.getString("folder_apps:$it", "").orEmpty().split(",").none(String::isNotBlank) }
-        if (empty.isEmpty()) return@LaunchedEffect
-        val edit = prefs.edit().putString("folders", (folders - empty.toSet()).joinToString(","))
-        empty.forEach { folder ->
-            listOf("folder_apps", "folder_name", "folder_color", "folder_backdrop_color", "folder_icon", "folder_order")
-                .forEach { edit.remove("$it:$folder") }
+        val empty = folders.filter { folder ->
+            prefs.getString("folder_apps:$folder", "").orEmpty().split(",").none(String::isNotBlank) &&
+                prefs.getString("folder_shortcut_ids:$folder", "").orEmpty().split(",").none(String::isNotBlank)
+        }
+        val promotions = linkedMapOf<String, String>()
+        folders.filterNot { it in empty || it in setOf("latest_apps_auto", "shortcuts_auto") }.forEach { folder ->
+            val members = prefs.getString("folder_apps:$folder", "").orEmpty()
+                .split(",").filter(String::isNotBlank).distinct()
+            val shortcutIds = prefs.getString("folder_shortcut_ids:$folder", "").orEmpty()
+                .split(",").filter(String::isNotBlank)
+            if (members.size == 1 && shortcutIds.isEmpty()) promotions[folder] = members.single()
+        }
+        val removedFolders = (empty + promotions.keys).toSet()
+        if (removedFolders.isEmpty()) return@LaunchedEffect
+
+        val remainingFolders = folders.filterNot { it in removedFolders }
+        val pinned = (prefs.getString("pinned_apps", "").orEmpty().split(",")
+            .filter(String::isNotBlank) + promotions.values).distinct()
+        val edit = prefs.edit()
+            .putString("folders", remainingFolders.joinToString(","))
+            .putString("pinned_apps", pinned.joinToString(","))
+
+        HomeLayoutOrientation.values().forEach { orientation ->
+            val orderKey = homeLayoutOrderKey(orientation)
+            val oldOrder = prefs.getString(orderKey, "").orEmpty().split(",").filter(String::isNotBlank)
+            val nextOrder = oldOrder.mapNotNull { id ->
+                if (id in empty.map { "folder:$it" }) null
+                else {
+                    val folderId = id.removePrefix("folder:")
+                    promotions[folderId]?.let { "app:$it" } ?: id
+                }
+            }.distinct()
+            edit.putString(orderKey, nextOrder.joinToString(","))
+            promotions.forEach { (folder, packageName) ->
+                val folderTile = "folder:$folder"
+                val appTile = "app:$packageName"
+                prefs.getString(homeLayoutPositionKey(orientation, folderTile), null)?.let {
+                    edit.putString(homeLayoutPositionKey(orientation, appTile), it)
+                }
+                edit.putString(homeLayoutSizeKey(orientation, appTile), "1x1")
+            }
+        }
+        removedFolders.forEach { folder ->
+            removeFolderMetadata(prefs, edit, folder)
             removeHomeTileLayoutData(edit, "folder:$folder")
         }
         edit.apply()
-        val emptyIds = empty.mapTo(hashSetOf<String>()) { "folder:$it" }
-        tileOrder = tileOrder.filterNot { it in emptyIds }
-        tileSizes = tileSizes - emptyIds
-        tilePositions = tilePositions - emptyIds
+
+        val emptyTiles = empty.mapTo(hashSetOf<String>()) { "folder:$it" }
+        val nextOrder = tileOrder.mapNotNull { id ->
+            if (id in emptyTiles) null
+            else {
+                val folderId = id.removePrefix("folder:")
+                promotions[folderId]?.let { "app:$it" } ?: id
+            }
+        }.distinct()
+        val nextSizes = (tileSizes - removedFolders.map { "folder:$it" }.toSet()) +
+            promotions.values.associate { "app:$it" to "1x1" }
+        val nextPositions = (tilePositions - removedFolders.map { "folder:$it" }.toSet()).toMutableMap()
+        promotions.forEach { (folder, packageName) ->
+            val folderTile = "folder:$folder"
+            val folderPosition = tilePositions[folderTile]
+            if (folderPosition != null) nextPositions["app:$packageName"] = folderPosition
+        }
+        tileOrder = nextOrder
+        tileSizes = nextSizes
+        tilePositions = nextPositions
+        saveHomeTileLayout(prefs, layoutOrientation, nextOrder, nextSizes, nextPositions)
         HomeTileRefreshSignal.requestRefresh()
     }
     var folderNameDraft by remember { mutableStateOf("") }
     var availableRows by remember(layoutOrientation) { mutableIntStateOf(prefs.getInt("${layoutOrientation.storageKey}_grid_rows", if (layoutOrientation == HomeLayoutOrientation.LANDSCAPE) 4 else 8)) }
+
+    fun moveFolderAppToHome(folderId: String, app: LaunchableApp, dropCenterOnScreen: Offset? = null) {
+        val folderTileId = "folder:$folderId"
+        val appTileId = "app:${app.packageName}"
+        val currentMembers = prefs.getString("folder_apps:$folderId", "").orEmpty()
+            .split(",").filter(String::isNotBlank).distinct()
+        if (app.packageName !in currentMembers) return
+
+        val remainingMembers = currentMembers - app.packageName
+        val shortcutIds = prefs.getString("folder_shortcut_ids:$folderId", "").orEmpty()
+            .split(",").filter(String::isNotBlank)
+        val dedicatedFolder = folderId == "latest_apps_auto" || folderId == "shortcuts_auto"
+        val removeFolder = remainingMembers.isEmpty() && shortcutIds.isEmpty()
+        val promoteRemaining = !dedicatedFolder && remainingMembers.size == 1 && shortcutIds.isEmpty()
+        val folderPosition = tilePositions[folderTileId]
+            ?: prefs.getString(homeLayoutPositionKey(layoutOrientation, folderTileId), null)
+                ?.split(",")?.mapNotNull(String::toIntOrNull)
+                ?.takeIf { it.size == 2 }?.let { TilePosition(it[0], it[1]) }
+            ?: TilePosition(0, 0)
+
+        val nextOrder = tileOrder.toMutableList()
+        val folderIndex = nextOrder.indexOf(folderTileId)
+        if (removeFolder && folderIndex >= 0) {
+            nextOrder[folderIndex] = appTileId
+        } else if (promoteRemaining) {
+            val promotedId = "app:${remainingMembers.single()}"
+            if (folderIndex >= 0) nextOrder[folderIndex] = promotedId
+            else if (promotedId !in nextOrder) nextOrder.add(promotedId)
+            if (appTileId !in nextOrder) nextOrder.add(appTileId)
+        } else if (appTileId !in nextOrder) {
+            nextOrder.add(appTileId)
+        }
+
+        val baseSizes = if (removeFolder || promoteRemaining) tileSizes - folderTileId else tileSizes
+        val nextSizes = (baseSizes + (appTileId to "1x1")).toMutableMap()
+        val seedPositions = (
+            if (removeFolder || promoteRemaining) tilePositions - folderTileId else tilePositions
+        ).toMutableMap()
+        if (promoteRemaining) {
+            val promotedId = "app:${remainingMembers.single()}"
+            seedPositions[promotedId] = folderPosition
+            nextSizes[promotedId] = "1x1"
+        }
+
+        val requestedPosition = dropCenterOnScreen?.let { screen ->
+            if (homeGridCellPx > 0f && homeGridStepPx > 0f) {
+                val relative = screen - homeGridOriginScreen.value
+                TilePosition(
+                    ((relative.x - homeGridCellPx / 2f) / homeGridStepPx).roundToInt()
+                        .coerceIn(0, gridColumns - 1),
+                    ((relative.y - homeGridCellPx / 2f) / homeGridStepPx).roundToInt().coerceAtLeast(0)
+                )
+            } else null
+        } ?: if (removeFolder) folderPosition else {
+            findFirstFreePositionWithinRows(appTileId, nextSizes, seedPositions, availableRows, gridColumns)
+        }
+
+        if (requestedPosition == null) {
+            Toast.makeText(context, context.getString(R.string.home_full_remove_tile), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val freePosition = findFreePositionWithinRows(
+            appTileId, requestedPosition, nextSizes, seedPositions, availableRows, gridColumns
+        )
+        if (freePosition == null) {
+            Toast.makeText(context, context.getString(R.string.home_full_remove_tile), Toast.LENGTH_SHORT).show()
+            return
+        }
+        seedPositions[appTileId] = freePosition
+        val nextPositions = placeTilePositionsWithinRows(
+            nextOrder, nextSizes, seedPositions, availableRows, columns = gridColumns
+        )
+        if (nextPositions.size < nextOrder.size) {
+            Toast.makeText(context, context.getString(R.string.home_full_remove_tile), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val packagesToPin = listOf(app.packageName) +
+            (if (promoteRemaining) listOf(remainingMembers.single()) else emptyList())
+        val pins = (prefs.getString("pinned_apps", "").orEmpty().split(",")
+            .filter(String::isNotBlank) + packagesToPin).distinct()
+        val edit = prefs.edit().putString("pinned_apps", pins.joinToString(","))
+        if (removeFolder || promoteRemaining) {
+            val folders = prefs.getString("folders", "").orEmpty().split(",")
+                .filter { it.isNotBlank() && it != folderId }
+            edit.putString("folders", folders.joinToString(","))
+            removeFolderMetadata(prefs, edit, folderId)
+            removeHomeTileLayoutData(edit, folderTileId)
+        } else {
+            edit.putString("folder_apps:$folderId", remainingMembers.joinToString(","))
+        }
+        HomeLayoutOrientation.values().forEach { orientation ->
+            edit.putString(homeLayoutSizeKey(orientation, appTileId), "1x1")
+            val savedFolderPosition = prefs.getString(homeLayoutPositionKey(orientation, folderTileId), null)
+            if (removeFolder && orientation != layoutOrientation && savedFolderPosition != null) {
+                edit.putString(homeLayoutPositionKey(orientation, appTileId), savedFolderPosition)
+            }
+            if (promoteRemaining) {
+                val promotedId = "app:${remainingMembers.single()}"
+                edit.putString(homeLayoutSizeKey(orientation, promotedId), "1x1")
+                if (savedFolderPosition != null) {
+                    edit.putString(homeLayoutPositionKey(orientation, promotedId), savedFolderPosition)
+                }
+            }
+        }
+        edit.apply()
+
+        tileOrder = nextOrder
+        tileSizes = nextSizes
+        tilePositions = nextPositions
+        saveHomeTileLayout(prefs, layoutOrientation, nextOrder, nextSizes, nextPositions)
+        openFolder = null
+        openFolderSourceBounds = null
+        HomeTileRefreshSignal.requestRefresh()
+    }
+
     // First-install starter layout. Existing user layouts are never overwritten.
     LaunchedEffect(apps, availableRows, clockWidgetEnabled, musicWidgetEnabled) {
         if (apps.isEmpty()) return@LaunchedEffect
@@ -360,6 +550,9 @@ internal fun HomeScreen(
                     }
                     .onGloballyPositioned { coords ->
                         gridOrigin.value = coords.localToRoot(Offset.Zero)
+                        homeGridOriginScreen.value = coords.localToScreen(Offset.Zero)
+                        homeGridCellPx = with(density) { cell.toPx() }
+                        homeGridStepPx = with(density) { unitStep.toPx() }
                         val origin = gridOrigin.value
                         gridBounds.value = Rect(origin.x, origin.y, origin.x + coords.size.width, origin.y + coords.size.height)
                     }
@@ -377,6 +570,7 @@ internal fun HomeScreen(
                             val top = unitStep * position.y
                             val pinned = if (id.startsWith("app:")) apps.firstOrNull { it.packageName == id.removePrefix("app:") } else null
                             val folderId = if (id.startsWith("folder:")) id.removePrefix("folder:") else null
+                            val shortcutId = if (id.startsWith("shortcut:")) id.removePrefix("shortcut:") else null
                             val folderMembers = folderId?.let { prefs.getString("folder_apps:$it", "").orEmpty().split(",").filter(String::isNotBlank) }.orEmpty()
                             Box(
                                 Modifier.offset(x = left, y = top).onGloballyPositioned { coords ->
@@ -420,9 +614,14 @@ internal fun HomeScreen(
                                     openFolderSourceBounds = folderTileBounds[folderId]
                                     openFolder = folderId
                                 }
+                                else if (shortcutId != null) {
+                                    if (!PinnedShortcutStore.launch(context, shortcutId)) {
+                                        Toast.makeText(context, context.getString(R.string.shortcut_launch_failed), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                                 else pinned?.let { context.packageManager.getLaunchIntentForPackage(it.packageName)?.let { intent -> Turnstile.open(id, intent) } }
                             },
-                                onLongPress = { if (pinned != null || folderId != null || id == "weather" || id == "music") menuTarget = id },
+                                onLongPress = { if (pinned != null || shortcutId != null || folderId != null || id == "weather" || id == "music") menuTarget = id },
                                 onDrop = { target ->
                                 val x = ((target.x - gridOrigin.value.x - with(density) { width.toPx() } / 2f) / unitStepPx).roundToInt().coerceIn(0, gridColumns - span)
                                 val y = ((target.y - gridOrigin.value.y - with(density) { height.toPx() } / 2f) / unitStepPx).roundToInt().coerceAtLeast(0)
@@ -507,7 +706,28 @@ internal fun HomeScreen(
                                             notificationCounts,
                                             folderIcon = folderId?.let { prefs.getString("folder_icon:$it", "") }.orEmpty(),
                                             modifier = Modifier.fillMaxSize()
-                                        ) else if (pinned != null) {
+                                        ) else if (shortcutId != null) {
+                                        val iconFile = PinnedShortcutStore.iconFile(context, shortcutId)
+                                        val shortcutBitmap = remember(shortcutId, iconFile?.lastModified()) {
+                                            iconFile?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+                                        }
+                                        val (_, shortcutTint) = glassIconTint(tileBackground)
+                                        Box(
+                                            Modifier.fillMaxSize().liquidGlassSurface(
+                                                shape = tileCornerShape,
+                                                normalBrush = tileBackground.brush,
+                                                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+                                            ).clip(tileCornerShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (shortcutBitmap != null) androidx.compose.foundation.Image(
+                                                shortcutBitmap,
+                                                PinnedShortcutStore.label(context, shortcutId),
+                                                Modifier.size(appIconSize),
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                                            ) else Text("↗", color = shortcutTint, fontSize = (appIconSize.value * 0.65f).sp)
+                                        }
+                                    } else if (pinned != null) {
                                         val bitmap = remember(pinned.packageName, pinned.icon) { pinned.icon.toBitmap(96, 96).asImageBitmap() }
                                         val (tintPosition, iconTint) = glassIconTint(tileBackground)
                                         Box(
@@ -552,18 +772,21 @@ internal fun HomeScreen(
                                     })
                                 }
                                 DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.remove_from_home)) }, onClick = {
-                                    val members = folderId?.let { prefs.getString("folder_apps:$it", "").orEmpty().split(",").filter(String::isNotBlank) }.orEmpty()
-                                    val nextOrder = tileOrder.filterNot { it == id } + members.map { "app:$it" }
-                                    val nextSizes = (tileSizes - id) + members.associate { "app:$it" to "2x2" }
-                                    val restoredPositions = placeTilePositionsWithinRows(nextOrder, nextSizes, tilePositions, rowCount, columns = gridColumns)
+                                    val folderMembersToRemove = folderId?.let {
+                                        prefs.getString("folder_apps:$it", "").orEmpty().split(",").filter(String::isNotBlank).toSet()
+                                    }.orEmpty()
+                                    val childTileIds = folderMembersToRemove.mapTo(hashSetOf()) { "app:$it" }
+                                    val removedTileIds = childTileIds + id
+                                    val nextOrder = tileOrder.filterNot { it in removedTileIds }
+                                    val nextSizes = tileSizes - removedTileIds
+                                    val restoredPositions = placeTilePositionsWithinRows(
+                                        nextOrder, nextSizes, tilePositions - removedTileIds, rowCount, columns = gridColumns
+                                    )
                                     if (restoredPositions.size < nextOrder.size) {
                                         Toast.makeText(context, context.getString(R.string.folder_restore_no_space), Toast.LENGTH_SHORT).show()
                                         menuTarget = null
                                         return@DropdownMenuItem
                                     }
-                                    tileOrder = nextOrder
-                                    tileSizes = nextSizes
-                                    tilePositions = restoredPositions
                                     val edit = prefs.edit().putString(homeLayoutOrderKey(layoutOrientation), nextOrder.joinToString(","))
                                     if (id == "weather") {
                                         edit.putBoolean("clock_widget_enabled", false)
@@ -574,27 +797,35 @@ internal fun HomeScreen(
                                         removeHomeTileLayoutData(edit, id)
                                         onMusicWidgetChanged(false)
                                     } else if (id.startsWith("app:")) {
-                                        val remaining = prefs.getString("pinned_apps", "").orEmpty().split(",").filter { it.isNotBlank() && it != id.removePrefix("app:") }
+                                        val remaining = prefs.getString("pinned_apps", "").orEmpty().split(",")
+                                            .filter { it.isNotBlank() && it != id.removePrefix("app:") }
                                         edit.putString("pinned_apps", remaining.joinToString(","))
                                         removeHomeTileLayoutData(edit, id)
-                                    } else if (folderId != null) {
-                                        val folders = prefs.getString("folders", "").orEmpty().split(",").filter { it.isNotBlank() && it != folderId }
-                                        val pins = (prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank) + members).distinct()
-                                        edit.putString("folders", folders.joinToString(","))
-                                            .putString("pinned_apps", pins.joinToString(","))
-                                            .remove("folder_apps:$folderId")
-                                            .remove("folder_name:$folderId")
-                                            .remove("folder_color:$folderId")
-                                            .remove("folder_backdrop_color:$folderId")
-                                            .remove("folder_order:$folderId")
-                                        prefs.all.keys.filter { it.startsWith("folder_pos:$folderId:") || it.startsWith("folder_size:$folderId:") }
-                                            .forEach { edit.remove(it) }
-                                        members.forEach { memberPkg -> edit.putString(homeLayoutSizeKey(layoutOrientation, "app:$memberPkg"), "2x2") }
+                                    } else if (shortcutId != null) {
+                                        PinnedShortcutStore.remove(context, shortcutId)
                                         removeHomeTileLayoutData(edit, id)
-                                        restoredPositions.forEach { (key, pos) -> edit.putString(homeLayoutPositionKey(layoutOrientation, key), "${pos.x},${pos.y}") }
+                                    } else if (folderId != null) {
+                                        val folders = prefs.getString("folders", "").orEmpty().split(",")
+                                            .filter { it.isNotBlank() && it != folderId }
+                                        val shortcutIds = prefs.getString("folder_shortcut_ids:$folderId", "").orEmpty()
+                                            .split(",").filter(String::isNotBlank)
+                                        shortcutIds.forEach { PinnedShortcutStore.remove(context, it) }
+                                        val remainingPins = prefs.getString("pinned_apps", "").orEmpty().split(",")
+                                            .filter { it.isNotBlank() && it !in folderMembersToRemove }
+                                        edit.putString("folders", folders.joinToString(","))
+                                            .putString("pinned_apps", remainingPins.joinToString(","))
+                                        removeFolderMetadata(prefs, edit, folderId)
+                                        removeHomeTileLayoutData(edit, id)
+                                        childTileIds.forEach { removeHomeTileLayoutData(edit, it) }
+                                    }
+                                    restoredPositions.forEach { (key, pos) ->
+                                        edit.putString(homeLayoutPositionKey(layoutOrientation, key), "${pos.x},${pos.y}")
                                     }
                                     edit.apply()
-                                    if (id.startsWith("app:") || folderId != null || id == "weather" || id == "music") {
+                                    tileOrder = nextOrder
+                                    tileSizes = nextSizes
+                                    tilePositions = restoredPositions
+                                    if (id.startsWith("app:") || id.startsWith("shortcut:") || folderId != null || id == "weather" || id == "music") {
                                         HomeTileRefreshSignal.requestRefresh()
                                     }
                                     menuTarget = null
@@ -639,27 +870,8 @@ internal fun HomeScreen(
                 openFolder = null
                 openFolderSourceBounds = null
                 context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> Turnstile.open("folder:$folderId", intent) }
-            }, onMoveToHome = { app ->
-                val appId = "app:${app.packageName}"
-                val membersNow = prefs.getString("folder_apps:$folderId", "").orEmpty().split(",").filter { it.isNotBlank() && it != app.packageName }
-                val nextSizes = tileSizes + (appId to "1x1")
-                val nextPos = findFirstFreePositionWithinRows(appId, nextSizes, tilePositions, availableRows, gridColumns)
-                if (nextPos == null) {
-                    Toast.makeText(context, context.getString(R.string.home_full_remove_tile), Toast.LENGTH_SHORT).show()
-                    return@FolderDialog
-                }
-                val nextOrder = tileOrder + appId
-                tileOrder = nextOrder
-                tileSizes = nextSizes
-                tilePositions = tilePositions + (appId to nextPos)
-                val pins = (prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank) + app.packageName).distinct()
-                prefs.edit().putString("folder_apps:$folderId", membersNow.joinToString(","))
-                    .putString("pinned_apps", pins.joinToString(",")).apply()
-                saveHomeTileLayout(
-                    prefs, layoutOrientation, nextOrder, nextSizes,
-                    tilePositions + (appId to nextPos)
-                )
-                HomeTileRefreshSignal.requestRefresh()
+            }, onMoveToHome = { app, dropCenterOnScreen ->
+                moveFolderAppToHome(folderId, app, dropCenterOnScreen)
             })
         }
         renameFolder?.let { folderId ->

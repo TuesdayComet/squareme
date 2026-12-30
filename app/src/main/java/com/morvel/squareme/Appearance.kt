@@ -333,13 +333,31 @@ internal fun glassIconTint(tileBackground: TileBackgroundOption): Pair<Modifier,
     val sampler = rememberBackdropSampler()
     val center = remember { mutableStateOf(Offset.Unspecified) }
     val wallpaperColor by remember(sampler) { derivedStateOf { sampler?.invoke(center.value) } }
-    if (!appearance.isLiquidGlass) return Modifier to solidTint
+    // Classic tiles are opaque, so their selected palette is enough.
+    // Modern and Liquid Glass tiles are translucent: sample the wallpaper
+    // underneath each tile and calculate contrast against the composited surface.
+    if (!appearance.isModern && !appearance.isLiquidGlass) return Modifier to solidTint
 
-    val opacity = (1f - appearance.liquidGlassTransparency).coerceIn(0f, 1f)
-    val color = remember(tileBackground, wallpaperColor, opacity, solidTint) {
+    val tileOpacity = if (appearance.isLiquidGlass) {
+        (1f - appearance.liquidGlassTransparency).coerceIn(0f, 1f)
+    } else {
+        (1f - appearance.tileTransparency).coerceIn(0f, 1f)
+    }
+    val color = remember(
+        tileBackground,
+        wallpaperColor,
+        tileOpacity,
+        solidTint,
+        appearance.overlayColor,
+        appearance.overlayOpacity,
+        appearance.isModern
+    ) {
         wallpaperColor?.let { wallpaper ->
             val tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
-            val surface = lerp(wallpaper, tint.copy(alpha = 1f), tint.alpha * opacity)
+            var surface = lerp(wallpaper, tint.copy(alpha = 1f), tint.alpha * tileOpacity)
+            if (appearance.isModern && appearance.overlayOpacity > 0f) {
+                surface = lerp(surface, appearance.overlayColor, appearance.overlayOpacity)
+            }
             paletteIconColor(tileBackground, solidTint, surface)
         } ?: solidTint
     }
