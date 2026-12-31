@@ -267,6 +267,10 @@ fun LauncherApp(repository: AppRepository) {
                         }
                     }
 
+                    // The app drawer owns vertical scrolling; do not trigger home-screen gestures here.
+                    // Horizontal gestures remain available so the drawer can still be closed by swiping.
+                    if (axis == 2 && latestDrawer) break
+
                     if (axis != 0) {
                         change.consume()
                         if (!gestureStarted) {
