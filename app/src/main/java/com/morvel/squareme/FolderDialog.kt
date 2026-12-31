@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +131,7 @@ private val folderIconOptions = listOf(
 )
 
 @Composable
-internal fun FolderDialog(folderId: String, name: String, members: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, onDismiss: () -> Unit, sourceBounds: Rect? = null, onRename: () -> Unit, onLaunch: (LaunchableApp) -> Unit, onMoveToHome: (LaunchableApp, Offset?) -> Unit) {
+internal fun FolderDialog(folderId: String, name: String, members: List<String>, apps: List<LaunchableApp>, tileBackground: TileBackgroundOption, notificationCounts: Map<String, Int>, onDismiss: () -> Unit, sourceBounds: Rect? = null, onRename: () -> Unit, onLaunch: (LaunchableApp) -> Unit, onMoveToHome: (LaunchableApp, Offset?) -> Unit, onMoveShortcutToHome: (String, Offset?) -> Unit) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("launcher", 0)
     val folderRefreshVersion by HomeTileRefreshSignal.version.collectAsState()
@@ -164,6 +165,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
     var dialogOriginScreen by remember(folderId) { mutableStateOf(Offset.Zero) }
     var rootOriginRoot by remember(folderId) { mutableStateOf(Offset.Zero) }
     var draggedOutsideApp by remember(folderId) { mutableStateOf<LaunchableApp?>(null) }
+    var draggedOutsideShortcutId by remember(folderId) { mutableStateOf<String?>(null) }
     var draggedOutsideCenter by remember(folderId) { mutableStateOf<Offset?>(null) }
     var draggedTileWidth by remember(folderId) { mutableStateOf(56.dp) }
     var draggedTileHeight by remember(folderId) { mutableStateOf(56.dp) }
@@ -195,9 +197,16 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
             onDispose { dialogWindow?.setDimAmount(normalDimAmount) }
         }
         Box(
-            Modifier.fillMaxSize().onGloballyPositioned { coords ->
-                rootOriginRoot = coords.localToRoot(Offset.Zero)
-            }
+            Modifier.fillMaxSize()
+                .onGloballyPositioned { coords -> rootOriginRoot = coords.localToRoot(Offset.Zero) }
+                .pointerInput(dialogBoundsRoot, closing) {
+                    detectTapGestures { tap ->
+                        val rootTap = rootOriginRoot + tap
+                        if (!closing && dialogBoundsRoot != Rect.Zero && !dialogBoundsRoot.contains(rootTap)) {
+                            closeFolder()
+                        }
+                    }
+                }
         ) {
         var targetBounds by remember { mutableStateOf<Rect?>(null) }
         var entered by remember { mutableStateOf(false) }
@@ -333,6 +342,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                 onDragPosition = { center ->
                                     if (center == null) {
                                         draggedOutsideApp = null
+                                        draggedOutsideShortcutId = null
                                         draggedOutsideCenter = null
                                         draggingOutside = false
                                     } else {
@@ -343,6 +353,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                         draggingOutside = outside
                                         if (outside) {
                                             draggedOutsideApp = app
+                                            draggedOutsideShortcutId = null
                                             draggedOutsideCenter = center
                                             // Outside the folder, show a compact 1x1 tile.
                                             // The source tile remains at its saved folder size and
@@ -351,6 +362,7 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                                             draggedTileHeight = cell
                                         } else {
                                             draggedOutsideApp = null
+                                            draggedOutsideShortcutId = null
                                             draggedOutsideCenter = null
                                             draggedTileWidth = width
                                             draggedTileHeight = height
@@ -428,36 +440,125 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                     .split(',').filter(String::isNotBlank)
             }
             if (folderShortcutIds.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text(context.getString(R.string.shortcuts_folder), color = launcherForegroundColor(), fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                folderShortcutIds.forEach { shortcutId ->
-                    val shortcutIcon = remember(shortcutId) {
-                        PinnedShortcutStore.iconFile(context, shortcutId)?.let { file ->
-                            if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() else null
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                            .background(tileBackground.brush)
-                            .clickable {
-                                closeFolder()
-                                PinnedShortcutStore.launch(context, shortcutId)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val shortcutGap = 8.dp
+                    val shortcutCell = (maxWidth - shortcutGap * 5) / 6
+                    val shortcutStep = shortcutCell + shortcutGap
+                    val shortcutDensity = androidx.compose.ui.platform.LocalDensity.current
+                    val shortcutUnitPx = with(shortcutDensity) { shortcutStep.toPx() }
+                    var shortcutPositions by remember(folderId, folderShortcutIds) {
+                        mutableStateOf(run {
+                            val placed = linkedMapOf<String, TilePosition>()
+                            folderShortcutIds.forEach { shortcutId ->
+                                val saved = prefs.getString("folder_shortcut_pos:$folderId:$shortcutId", null)
+                                    ?.split(',')?.mapNotNull(String::toIntOrNull)
+                                val requested = if (saved?.size == 2) TilePosition(saved[0], saved[1]) else TilePosition(0, 0)
+                                val shortcutSizes = folderShortcutIds.associate { "shortcut:$it" to "1x1" }
+                                placed[shortcutId] = findFreePosition("shortcut:$shortcutId", requested, shortcutSizes, placed.mapKeys { "shortcut:${it.key}" }, 6)
                             }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            placed
+                        })
+                    }
+                    val shortcutBottom = shortcutPositions.values.maxOfOrNull { it.y + 1 } ?: 1
+                    val shortcutOrigin = remember { mutableStateOf(Offset.Zero) }
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(shortcutCell * shortcutBottom + shortcutGap * (shortcutBottom - 1))
+                            .onGloballyPositioned { shortcutOrigin.value = it.localToRoot(Offset.Zero) }
                     ) {
-                        if (shortcutIcon != null) {
-                            androidx.compose.foundation.Image(shortcutIcon, null, Modifier.size(32.dp))
-                        } else {
-                            Text("↗", color = launcherForegroundColor(), fontSize = 22.sp, modifier = Modifier.size(32.dp))
+                        folderShortcutIds.forEach { shortcutId ->
+                            val pos = shortcutPositions[shortcutId] ?: TilePosition(0, 0)
+                            val iconFile = remember(shortcutId) { PinnedShortcutStore.iconFile(context, shortcutId) }
+                            val shortcutBitmap = remember(shortcutId, iconFile?.lastModified()) {
+                                iconFile?.takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+                            }
+                            Box(Modifier.offset(shortcutStep * pos.x, shortcutStep * pos.y)) {
+                            DragReorderTile(
+                                id = "folder-shortcut:$shortcutId",
+                                width = shortcutCell,
+                                height = shortcutCell,
+                                onTileDrag = {},
+                                onDragPosition = { center ->
+                                    if (center == null) {
+                                        draggedOutsideApp = null
+                                        draggedOutsideShortcutId = null
+                                        draggedOutsideCenter = null
+                                        draggingOutside = false
+                                    } else {
+                                        val outside = center.x < dialogBoundsRoot.left || center.x > dialogBoundsRoot.right ||
+                                            center.y < dialogBoundsRoot.top || center.y > dialogBoundsRoot.bottom
+                                        draggingOutside = outside
+                                        if (outside) {
+                                            draggedOutsideApp = null
+                                            draggedOutsideShortcutId = shortcutId
+                                            draggedOutsideCenter = center
+                                            draggedTileWidth = shortcutCell
+                                            draggedTileHeight = shortcutCell
+                                        } else {
+                                            draggedOutsideShortcutId = null
+                                            draggedOutsideCenter = null
+                                            draggedTileWidth = shortcutCell
+                                            draggedTileHeight = shortcutCell
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    closeFolder()
+                                    PinnedShortcutStore.launch(context, shortcutId)
+                                },
+                                onLongPress = { menuTarget = "shortcut:$shortcutId" },
+                                onDrop = { target ->
+                                    val outside = target.x < dialogBoundsRoot.left || target.x > dialogBoundsRoot.right ||
+                                        target.y < dialogBoundsRoot.top || target.y > dialogBoundsRoot.bottom
+                                    if (outside) {
+                                        keepBackgroundClearWhileClosing = true
+                                        val screenTarget = dialogOriginScreen + (target - dialogOriginRoot)
+                                        onMoveShortcutToHome(shortcutId, screenTarget)
+                                        closeFolder()
+                                    } else {
+                                        val x = ((target.x - shortcutOrigin.value.x - with(shortcutDensity) { shortcutCell.toPx() } / 2f) / shortcutUnitPx).roundToInt().coerceIn(0, 5)
+                                        val y = ((target.y - shortcutOrigin.value.y - with(shortcutDensity) { shortcutCell.toPx() } / 2f) / shortcutUnitPx).roundToInt().coerceAtLeast(0)
+                                        val current = shortcutPositions.filterKeys { it != shortcutId }.mapKeys { "shortcut:${it.key}" }
+                                        val resolved = resolveTilePlacement(
+                                            "shortcut:$shortcutId", TilePosition(x, y),
+                                            folderShortcutIds.map { "shortcut:$it" },
+                                            folderShortcutIds.associate { "shortcut:$it" to "1x1" }, current, 6
+                                        )
+                                        val next = linkedMapOf<String, TilePosition>().apply {
+                                            folderShortcutIds.forEach { key ->
+                                                put(key, resolved["shortcut:$key"] ?: shortcutPositions[key] ?: TilePosition(0, 0))
+                                            }
+                                        }
+                                        shortcutPositions = next
+                                        val edit = prefs.edit()
+                                        next.forEach { (key, value) -> edit.putString("folder_shortcut_pos:$folderId:$key", "${value.x},${value.y}") }
+                                        edit.apply()
+                                    }
+                                }
+                            ) {
+                                Box(Modifier.fillMaxSize().clip(tileCornerShape).background(tileBackground.brush), contentAlignment = Alignment.Center) {
+                                    if (shortcutBitmap != null) androidx.compose.foundation.Image(
+                                        shortcutBitmap, PinnedShortcutStore.label(context, shortcutId),
+                                        Modifier.size(shortcutCell * 0.48f), contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                                    ) else Text("↗", color = tileIconTint(tileBackground), fontSize = 24.sp)
+                                }
+                            }
+                            DropdownMenu(expanded = menuTarget == "shortcut:$shortcutId", onDismissRequest = { menuTarget = null }) {
+                                DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.move_to_home)) }, onClick = {
+                                    onMoveShortcutToHome(shortcutId, null)
+                                    menuTarget = null
+                                    closeFolder()
+                                })
+                                DropdownMenuItem(text = { Text(androidx.compose.ui.res.stringResource(R.string.remove_from_home)) }, onClick = {
+                                    PinnedShortcutStore.remove(context, shortcutId)
+                                    val remaining = folderShortcutIds - shortcutId
+                                    prefs.edit().putString("folder_shortcut_ids:$folderId", remaining.joinToString(",")).remove("folder_shortcut_pos:$folderId:$shortcutId").apply()
+                                    HomeTileRefreshSignal.requestRefresh()
+                                    menuTarget = null
+                                })
+                            }
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(PinnedShortcutStore.label(context, shortcutId), color = launcherForegroundColor(), modifier = Modifier.weight(1f))
-                        Text("×", color = launcherForegroundColor(), fontSize = 22.sp,
-                            modifier = Modifier.clickable {
-                                PinnedShortcutStore.remove(context, shortcutId)
-                                HomeTileRefreshSignal.requestRefresh()
-                            }.padding(horizontal = 8.dp))
                     }
                 }
             }
@@ -465,12 +566,15 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
         // A dragged tile is painted in this full-window layer once it leaves the
         // scrollable folder panel, so the scroll viewport cannot clip it.
         val previewApp = draggedOutsideApp
+        val previewShortcutId = draggedOutsideShortcutId
         val previewCenter = draggedOutsideCenter
-        if (previewApp != null && previewCenter != null) {
+        if (previewCenter != null && (previewApp != null || previewShortcutId != null)) {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            val previewBitmap = remember(previewApp.packageName, previewApp.icon) {
-                previewApp.icon.toBitmap(96, 96).asImageBitmap()
-            }
+            val previewBitmap = previewApp?.let { app -> remember(app.packageName, app.icon) { app.icon.toBitmap(96, 96).asImageBitmap() } }
+                ?: previewShortcutId?.let { shortcutId ->
+                    val file = PinnedShortcutStore.iconFile(context, shortcutId)
+                    remember(shortcutId, file?.lastModified()) { file?.takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() } }
+                }
             val previewWidthPx = with(density) { draggedTileWidth.toPx() }
             val previewHeightPx = with(density) { draggedTileHeight.toPx() }
             val localCenter = previewCenter - rootOriginRoot
@@ -487,15 +591,17 @@ internal fun FolderDialog(folderId: String, name: String, members: List<String>,
                     .background(tileBackground.brush),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.foundation.Image(
-                    previewBitmap,
-                    contentDescription = previewApp.label,
-                    modifier = Modifier.size(minOf(draggedTileWidth, draggedTileHeight) * 0.42f),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    colorFilter = if (previewApp.isLawnicon) {
-                        androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground))
-                    } else null
-                )
+                if (previewBitmap != null) {
+                    androidx.compose.foundation.Image(
+                        previewBitmap,
+                        contentDescription = previewApp?.label ?: previewShortcutId?.let { PinnedShortcutStore.label(context, it) },
+                        modifier = Modifier.size(minOf(draggedTileWidth, draggedTileHeight) * 0.42f),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        colorFilter = if (previewApp?.isLawnicon == true) {
+                            androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(tileBackground))
+                        } else null
+                    )
+                } else Text("↗", color = tileIconTint(tileBackground), fontSize = 24.sp)
             }
         }
         }

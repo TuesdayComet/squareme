@@ -253,6 +253,10 @@ internal fun MetroSettingsScreen(
     val customEngines = remember(prefs, searchConfigVersion) { readCustomSearchEngines(prefs) }
     val hiddenApps = remember(prefs, customizationVersion) { readHiddenApps(prefs) }
     val flashlightEnabled = remember(prefs, toolsVersion) { isFlashlightShortcutEnabled(prefs) }
+    val gestureSettingsVersion by GestureSettingsSignal.version.collectAsState()
+    val gestureAssignments = remember(prefs, gestureSettingsVersion) { readGestureAssignments(prefs) }
+    val showQuickToolsSettings = gestureAssignments.values.contains(GestureAction.TOOLS)
+    val showSearchSettings = gestureAssignments.values.contains(GestureAction.SEARCH)
     var showToolPicker by remember { mutableStateOf(false) }
     var showCustomEngineDialog by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
@@ -297,7 +301,13 @@ internal fun MetroSettingsScreen(
             tabs.forEachIndexed { index, label ->
                 val active = index == tab
                 Column(Modifier.width(IntrinsicSize.Max).clickable { tab = index }) {
-                    Text(androidx.compose.ui.res.stringResource(label), color = if (active) Color.White else Color(0xFF7C7C7C), fontSize = 26.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                    Text(
+                        if (index == 2) gestureLocalizedText(context, selectedAppLanguage, "tab") else androidx.compose.ui.res.stringResource(label),
+                        color = if (active) Color.White else Color(0xFF7C7C7C),
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Light,
+                        maxLines = 1
+                    )
                     Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).background(if (active) accent else Color.Transparent))
                 }
             }
@@ -555,162 +565,174 @@ internal fun MetroSettingsScreen(
                 }
 
                 2 -> {
-                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.quick_tools_menu))
-                    SettingsHint(androidx.compose.ui.res.stringResource(R.string.quick_tools_menu_hint, MAX_SYSTEM_TOOLS))
-                    if (railTools.isEmpty()) {
-                        Box(
-                            Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(16.dp)
-                        ) {
-                            Text(androidx.compose.ui.res.stringResource(R.string.quick_tools_empty), color = Color.LightGray, fontSize = 14.sp)
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            railTools.forEachIndexed { index, app ->
-                                val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
-                                Row(
-                                    Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
-                                        Image(
-                                            bitmap,
-                                            contentDescription = app.label,
-                                            modifier = Modifier.size(26.dp),
-                                            contentScale = ContentScale.Fit,
-                                            colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(selected)) else null
-                                        )
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(app.label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                                    Spacer(Modifier.width(6.dp))
-                                    MetroSquareIconButton("▲", enabled = index > 0) {
-                                        val next = railTools.map { it.packageName }.toMutableList()
-                                        val moved = next.removeAt(index)
-                                        next.add(index - 1, moved)
-                                        saveSystemToolsPackages(prefs, next)
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    MetroSquareIconButton("▼", enabled = index < railTools.lastIndex) {
-                                        val next = railTools.map { it.packageName }.toMutableList()
-                                        val moved = next.removeAt(index)
-                                        next.add(index + 1, moved)
-                                        saveSystemToolsPackages(prefs, next)
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    MetroSquareIconButton("✕", enabled = true, tint = Color(0xFFFF7A7A)) {
-                                        val next = railTools.map { it.packageName }.filterNot { it == app.packageName }
-                                        saveSystemToolsPackages(prefs, next)
+                    GestureSettingsSection(
+                        apps = apps,
+                        prefs = prefs,
+                        accent = selected.brush,
+                        language = selectedAppLanguage
+                    )
+                    Spacer(Modifier.height(18.dp))
+
+                    if (showQuickToolsSettings) {
+                        SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.quick_tools_menu))
+                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.quick_tools_menu_hint, MAX_SYSTEM_TOOLS))
+                        if (railTools.isEmpty()) {
+                            Box(
+                                Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(16.dp)
+                            ) {
+                                Text(androidx.compose.ui.res.stringResource(R.string.quick_tools_empty), color = Color.LightGray, fontSize = 14.sp)
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                railTools.forEachIndexed { index, app ->
+                                    val bitmap = remember(app.packageName, app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
+                                    Row(
+                                        Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
+                                            Image(
+                                                bitmap,
+                                                contentDescription = app.label,
+                                                modifier = Modifier.size(26.dp),
+                                                contentScale = ContentScale.Fit,
+                                                colorFilter = if (app.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(tileIconTint(selected)) else null
+                                            )
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(app.label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                        Spacer(Modifier.width(6.dp))
+                                        MetroSquareIconButton("▲", enabled = index > 0) {
+                                            val next = railTools.map { it.packageName }.toMutableList()
+                                            val moved = next.removeAt(index)
+                                            next.add(index - 1, moved)
+                                            saveSystemToolsPackages(prefs, next)
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        MetroSquareIconButton("▼", enabled = index < railTools.lastIndex) {
+                                            val next = railTools.map { it.packageName }.toMutableList()
+                                            val moved = next.removeAt(index)
+                                            next.add(index + 1, moved)
+                                            saveSystemToolsPackages(prefs, next)
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        MetroSquareIconButton("✕", enabled = true, tint = Color(0xFFFF7A7A)) {
+                                            val next = railTools.map { it.packageName }.filterNot { it == app.packageName }
+                                            saveSystemToolsPackages(prefs, next)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    SettingsToggle(
-                        title = androidx.compose.ui.res.stringResource(R.string.flashlight_shortcut),
-                        summary = "",
-                        checked = flashlightEnabled,
-                        accent = selected.brush
-                    ) { on ->
-                        setFlashlightShortcutEnabled(prefs, on)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
-                            Text("⚙", color = Color.White, fontSize = 20.sp)
+                        Spacer(Modifier.height(4.dp))
+                        SettingsToggle(
+                            title = androidx.compose.ui.res.stringResource(R.string.flashlight_shortcut),
+                            summary = "",
+                            checked = flashlightEnabled,
+                            accent = selected.brush
+                        ) { on ->
+                            setFlashlightShortcutEnabled(prefs, on)
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(androidx.compose.ui.res.stringResource(R.string.squareme_settings), color = Color.White, fontSize = 16.sp, maxLines = 1)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(40.dp).background(selected.brush), contentAlignment = Alignment.Center) {
+                                Text("⚙", color = Color.White, fontSize = 20.sp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(androidx.compose.ui.res.stringResource(R.string.squareme_settings), color = Color.White, fontSize = 16.sp, maxLines = 1)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SettingsOption(
+                                androidx.compose.ui.res.stringResource(R.string.add_app),
+                                if (railTools.size >= MAX_SYSTEM_TOOLS) context.getString(R.string.max_apps_can_add, MAX_SYSTEM_TOOLS) else context.getString(R.string.apps_selected_count, railTools.size, MAX_SYSTEM_TOOLS),
+                                "＋", accent = selected.brush
+                            ) {
+                                if (railTools.size >= MAX_SYSTEM_TOOLS) {
+                                    Toast.makeText(context, context.getString(R.string.remove_an_app_first, MAX_SYSTEM_TOOLS), Toast.LENGTH_SHORT).show()
+                                } else {
+                                    showToolPicker = true
+                                }
+                            }
+                            SettingsOption(
+                                androidx.compose.ui.res.stringResource(R.string.restore_defaults),
+                                androidx.compose.ui.res.stringResource(R.string.restore_default_four_apps),
+                                "↺", accent = selected.brush
+                            ) {
+                                resetSystemToolsPackages(prefs)
+                                Toast.makeText(context, context.getString(R.string.quick_tools_reset), Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
+                    if (showSearchSettings) {
+                        SettingsSectionTitle(gestureLocalizedText(context, selectedAppLanguage, "search_settings"))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SearchProvider.optionalProviders.forEach { option ->
+                                SquareSettingChoice(
+                                    title = androidx.compose.ui.res.stringResource(option.titleRes),
+                                    isSelected = option in enabledBuiltIns,
+                                    accent = selected.brush,
+                                    modifier = Modifier.size(108.dp)
+                                ) {
+                                    setBuiltInProviderEnabled(prefs, option, option !in enabledBuiltIns)
+                                }
+                            }
+                        }
+
+                        SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.custom_search_engines))
+                        SettingsHint(androidx.compose.ui.res.stringResource(R.string.custom_search_help, "%s"))
+                        if (customEngines.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                customEngines.forEach { engine ->
+                                    Row(
+                                        Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            Modifier.size(22.dp)
+                                                .then(if (engine.enabled) Modifier.background(selected.brush) else Modifier)
+                                                .border(2.dp, if (engine.enabled) Color.White else Color.Gray)
+                                                .clickable {
+                                                    val updated = customEngines.map {
+                                                        if (it.id == engine.id) it.copy(enabled = !it.enabled) else it
+                                                    }
+                                                    saveCustomSearchEngines(prefs, updated)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (engine.enabled) Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(engine.name, color = Color.White, fontSize = 15.sp, maxLines = 1)
+                                            Text(engine.urlTemplate, color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        MetroSquareIconButton("✕", enabled = true, tint = Color(0xFFFF7A7A)) {
+                                            saveCustomSearchEngines(prefs, customEngines.filterNot { it.id == engine.id })
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
                         SettingsOption(
-                            androidx.compose.ui.res.stringResource(R.string.add_app),
-                            if (railTools.size >= MAX_SYSTEM_TOOLS) context.getString(R.string.max_apps_can_add, MAX_SYSTEM_TOOLS) else context.getString(R.string.apps_selected_count, railTools.size, MAX_SYSTEM_TOOLS),
+                            androidx.compose.ui.res.stringResource(R.string.add_custom_search_engine),
+                            androidx.compose.ui.res.stringResource(R.string.custom_search_add_summary),
                             "＋", accent = selected.brush
                         ) {
-                            if (railTools.size >= MAX_SYSTEM_TOOLS) {
-                                Toast.makeText(context, context.getString(R.string.remove_an_app_first, MAX_SYSTEM_TOOLS), Toast.LENGTH_SHORT).show()
-                            } else {
-                                showToolPicker = true
-                            }
+                            showCustomEngineDialog = true
                         }
-                        SettingsOption(
-                            androidx.compose.ui.res.stringResource(R.string.restore_defaults),
-                            androidx.compose.ui.res.stringResource(R.string.restore_default_four_apps),
-                            "↺", accent = selected.brush
-                        ) {
-                            resetSystemToolsPackages(prefs)
-                            Toast.makeText(context, context.getString(R.string.quick_tools_reset), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-
-                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.swipe_up_search_buttons))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SearchProvider.optionalProviders.forEach { option ->
-                            SquareSettingChoice(
-                                title = androidx.compose.ui.res.stringResource(option.titleRes),
-                                isSelected = option in enabledBuiltIns,
-                                accent = selected.brush,
-                                modifier = Modifier.size(108.dp)
-                            ) {
-                                setBuiltInProviderEnabled(prefs, option, option !in enabledBuiltIns)
-                            }
-                        }
-                    }
-
-                    SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.custom_search_engines))
-                    SettingsHint(androidx.compose.ui.res.stringResource(R.string.custom_search_help, "%s"))
-                    if (customEngines.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            customEngines.forEach { engine ->
-                                Row(
-                                    Modifier.fillMaxWidth().background(surfaceColor()).border(1.dp, Color.White.copy(alpha = 0.10f)).padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        Modifier.size(22.dp)
-                                            .then(if (engine.enabled) Modifier.background(selected.brush) else Modifier)
-                                            .border(2.dp, if (engine.enabled) Color.White else Color.Gray)
-                                            .clickable {
-                                                val updated = customEngines.map {
-                                                    if (it.id == engine.id) it.copy(enabled = !it.enabled) else it
-                                                }
-                                                saveCustomSearchEngines(prefs, updated)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (engine.enabled) Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(engine.name, color = Color.White, fontSize = 15.sp, maxLines = 1)
-                                        Text(engine.urlTemplate, color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    MetroSquareIconButton("✕", enabled = true, tint = Color(0xFFFF7A7A)) {
-                                        saveCustomSearchEngines(prefs, customEngines.filterNot { it.id == engine.id })
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    SettingsOption(
-                        androidx.compose.ui.res.stringResource(R.string.add_custom_search_engine),
-                        androidx.compose.ui.res.stringResource(R.string.custom_search_add_summary),
-                        "＋", accent = selected.brush
-                    ) {
-                        showCustomEngineDialog = true
                     }
                 }
 

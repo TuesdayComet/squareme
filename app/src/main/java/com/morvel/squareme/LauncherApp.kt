@@ -169,6 +169,7 @@ fun LauncherApp(repository: AppRepository) {
     var drawerProgress by remember { mutableFloatStateOf(0f) }
     val latestDrawer by rememberUpdatedState(drawer)
     val rootWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }.coerceAtLeast(1f)
+    val rootHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() }.coerceAtLeast(1f)
     val notificationSwipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
     val appRefreshVersion by AppListRefreshSignal.version.collectAsState()
     LaunchedEffect(appRefreshVersion) {
@@ -221,86 +222,137 @@ fun LauncherApp(repository: AppRepository) {
         LocalTileCornerShape provides TileCornerStyleStore.selected.shape()
     ) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().launcherBackdrop(if (appearance.isLiquidGlass) 0f else 0.30f, parallax = { drawerProgress }, panoramic = !appearance.isLiquidGlass).pointerInput(
-        drawer, metroSettings, tileDragging, rootWidthPx, toolsRailOpen, showSearchOverlay, notificationSwipeThreshold
+        drawer, metroSettings, tileDragging, rootWidthPx, rootHeightPx, toolsRailOpen, showSearchOverlay, notificationSwipeThreshold
     ) {
         // Disable horizontal launcher gestures while Settings is open so its content can use horizontal controls.
         if (metroSettings || tileDragging || showSearchOverlay) return@pointerInput
 
-        // Handle horizontal launcher swipes and vertical notification gestures in one pointer stream.
-        // This prevents separate pointerInput handlers from cancelling each other.
+        // Resolve all four swipe directions from one pointer stream. The direction is chosen once
+        // after touch slop, so a small reverse movement never changes the selected action.
         val touchSlop = 12.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var previousX = down.position.x
+            var previousY = down.position.y
             var totalX = 0f
             var totalY = 0f
             var axis = 0 // 0: undecided, 1: horizontal, 2: vertical
-            var toolGesture = !latestDrawer && toolsRailOpen
-            var notificationRequested = false
-            var horizontalStarted = false
+            var gestureDirection: GestureDirection? = null
+            var gestureAction = GestureAction.NONE
+            var activePanel: String? = null
+            var panelIsClosing = false
+            var panelStartProgress = 0f
+            var gestureDistance = 0f
+            var gestureStarted = false
 
-            while (true) {
-                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                val dx = change.position.x - previousX
-                previousX = change.position.x
-                totalX = change.position.x - down.position.x
-                totalY = change.position.y - down.position.y
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    val dx = change.position.x - previousX
+                    val dy = change.position.y - previousY
+                    previousX = change.position.x
+                    previousY = change.position.y
+                    totalX = change.position.x - down.position.x
+                    totalY = change.position.y - down.position.y
 
-                if (axis == 0) {
-                    if (kotlin.math.abs(totalX) > touchSlop &&
-                        kotlin.math.abs(totalX) > kotlin.math.abs(totalY) * 1.15f
-                    ) {
-                        axis = 1
-                    } else if (kotlin.math.abs(totalY) > touchSlop &&
-                        kotlin.math.abs(totalY) > kotlin.math.abs(totalX) * 1.15f
-                    ) {
-                        axis = 2
-                    }
-                }
-
-                if (axis == 1) {
-                    change.consume()
-                    horizontalStarted = true
-                    // Include movement before touch slop on the first horizontal event.
-                    val effectiveDx = if (kotlin.math.abs(totalX) > touchSlop &&
-                        kotlin.math.abs(totalX - dx) <= touchSlop
-                    ) totalX else dx
-                    if (!latestDrawer && (toolGesture || effectiveDx > 0f)) {
-                        toolGesture = true
-                        toolsRailProgress = (toolsRailProgress + effectiveDx / rootWidthPx).coerceIn(0f, 1f)
-                    } else if (!latestDrawer) {
-                        // Count only leftward movement while opening a closed drawer.
-                        // Small rightward corrections before release must not reverse the opening progress.
-                        if (effectiveDx < 0f) {
-                            drawerProgress = (drawerProgress - effectiveDx / rootWidthPx).coerceIn(0f, 1f)
-                        }
-                    } else {
-                        // Count only rightward movement while closing an open drawer.
-                        if (effectiveDx > 0f) {
-                            drawerProgress = (drawerProgress - effectiveDx / rootWidthPx).coerceIn(0f, 1f)
+                    if (axis == 0) {
+                        if (kotlin.math.abs(totalX) > touchSlop &&
+                            kotlin.math.abs(totalX) > kotlin.math.abs(totalY) * 1.15f
+                        ) {
+                            axis = 1
+                        } else if (kotlin.math.abs(totalY) > touchSlop &&
+                            kotlin.math.abs(totalY) > kotlin.math.abs(totalX) * 1.15f
+                        ) {
+                            axis = 2
                         }
                     }
-                } else if (axis == 2 && !latestDrawer && !toolsRailOpen &&
-                    !notificationRequested && kotlin.math.abs(totalY) >= notificationSwipeThreshold
-                ) {
-                    notificationRequested = true
-                    change.consume()
-                    if (totalY < 0f) showSearchOverlay = true
-                    else NotificationShadeController.open(context)
+
+                    if (axis != 0) {
+                        change.consume()
+                        if (!gestureStarted) {
+                            val direction = when (axis) {
+                                1 -> if (totalX < 0f) GestureDirection.LEFT else GestureDirection.RIGHT
+                                else -> if (totalY < 0f) GestureDirection.UP else GestureDirection.DOWN
+                            }
+                            gestureDirection = direction
+                            val assignments = readGestureAssignments(launcherPrefs)
+                            val drawerDirection = assignments.entries.first { it.value == GestureAction.DRAWER }.key
+                            val toolsDirection = assignments.entries.firstOrNull { it.value == GestureAction.TOOLS }?.key
+                            val mappedAction = assignments[direction] ?: GestureAction.NONE
+
+                            when {
+                                latestDrawer && direction == drawerDirection.opposite() -> {
+                                    activePanel = GestureAction.DRAWER
+                                    panelIsClosing = true
+                                    panelStartProgress = drawerProgress
+                                }
+                                toolsRailOpen && toolsDirection != null && direction == toolsDirection.opposite() -> {
+                                    activePanel = GestureAction.TOOLS
+                                    panelIsClosing = true
+                                    panelStartProgress = toolsRailProgress
+                                }
+                                mappedAction == GestureAction.DRAWER -> {
+                                    activePanel = GestureAction.DRAWER
+                                    panelStartProgress = drawerProgress
+                                }
+                                mappedAction == GestureAction.TOOLS -> {
+                                    activePanel = GestureAction.TOOLS
+                                    panelStartProgress = toolsRailProgress
+                                }
+                                else -> gestureAction = mappedAction
+                            }
+                            gestureStarted = true
+                        }
+
+                        val direction = gestureDirection ?: GestureDirection.LEFT
+                        gestureDistance = when (direction) {
+                            GestureDirection.LEFT -> -totalX
+                            GestureDirection.RIGHT -> totalX
+                            GestureDirection.UP -> -totalY
+                            GestureDirection.DOWN -> totalY
+                        }
+
+                        val dimensionPx = if (axis == 1) rootWidthPx else rootHeightPx
+                        val directedProgress = if (panelIsClosing) -gestureDistance else gestureDistance
+                        when (activePanel) {
+                            GestureAction.DRAWER -> {
+                                drawerProgress = (panelStartProgress + directedProgress / dimensionPx).coerceIn(0f, 1f)
+                            }
+                            GestureAction.TOOLS -> {
+                                toolsRailProgress = (panelStartProgress + directedProgress / dimensionPx).coerceIn(0f, 1f)
+                            }
+                        }
+                    }
+
+                    if (!change.pressed) break
                 }
-
-                if (!change.pressed) break
-            }
-
-            if (horizontalStarted) {
-                if (toolGesture) {
-                    toolsRailOpen = toolsRailProgress >= 0.1f
-                    toolsRailSettleToken += 1
-                } else {
-                    // Preserve the 5% threshold and always settle progress to 0 or 1 with animation.
-                    drawer = if (latestDrawer) drawerProgress >= 0.95f else drawerProgress >= 0.05f
-                    if (!drawer) metroSettings = false
-                    settleToken += 1
+            } finally {
+                if (gestureStarted) {
+                    when (activePanel) {
+                        GestureAction.DRAWER -> {
+                            drawer = if (panelIsClosing) drawerProgress >= 0.95f else drawerProgress >= 0.05f
+                            if (!drawer) metroSettings = false
+                            settleToken += 1
+                        }
+                        GestureAction.TOOLS -> {
+                            toolsRailOpen = toolsRailProgress >= 0.1f
+                            toolsRailSettleToken += 1
+                        }
+                        else -> {
+                            if (gestureDistance >= notificationSwipeThreshold) {
+                                when {
+                                    gestureAction == GestureAction.SEARCH -> showSearchOverlay = true
+                                    gestureAction == GestureAction.NOTIFICATIONS -> NotificationShadeController.open(context)
+                                    gestureAction.startsWith(GestureAction.APP_PREFIX) -> {
+                                        val packageName = gestureAction.removePrefix(GestureAction.APP_PREFIX)
+                                        context.packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
+                                            context.launchSafely(intent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
