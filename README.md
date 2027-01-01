@@ -1,116 +1,146 @@
 # Squareme
 
-**A Metro-inspired Android launcher that brings the tile-based home screen experience to Android.**
+**A Metro-inspired Android launcher with a customizable, tile-based home screen.**
 
-Squareme is an independent, open-source Android launcher inspired by the visual design of Windows Phone and Metro UI.
-
-Built for those who appreciate clean layouts, colorful tiles, minimal design, and a different kind of Android home screen experience.
+Squareme is an independent, open-source Android launcher inspired by the visual language of Windows Phone and Metro UI. It brings colorful tiles, flexible layouts, live information, and extensive appearance customization to Android.
 
 > [!NOTE]
-> **Work in Progress**
+> **Work in progress**
 >
-> Squareme is actively being developed. Some features may be incomplete, and bugs are possible. Feedback and contributions are welcome!
+> Squareme is actively developed. Features and behavior may change between versions, and some devices or Android versions may behave differently. Bug reports and constructive feedback are welcome.
 
 ## Features
 
+### Home screen and tiles
 - Customizable tile-based home screen
 - Resizable tiles and flexible layouts
-- Classic and Modern appearance modes
+- Square, rounded, and circular tile shapes
+- App shortcuts and folders
+- Live notification tiles
+- Clock, date, and weather tiles
+
+### Appearance and personalization
+- Classic, Modern, and Liquid Glass appearance styles
 - Custom wallpapers and accent colors
 - Adjustable tile transparency
-- Clock, date, and weather widgets
-- Music controls
-- App shortcuts and folders
-- Themed icon support
-- Customization options and appearance settings
+- Themed icon support, including Lawnicons
+- Customizable tile layouts and appearance settings
 
-Features and behavior may change as development continues.
+### Music and controls
+- Music playback controls on the home screen
+- Compact 2×2 music tile with album artwork and playback controls
+- Larger 4×2 music tile with track information and controls
+
+### Languages
+- English
+- Arabic
+- German
+- Spanish
+- Japanese
+- Russian
+- Turkish
+
+The available features and translations may evolve as development continues.
 
 ## Screenshots
 
-<!-- Replace with actual screenshots once ready -->
-_Screenshots and previews will be added here._
+The screenshots below show Squareme's home screen and customization experience.
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/screenshot1.jpeg" alt="Squareme screenshot 1" width="100%"></td>
+    <td align="center"><img src="screenshots/screenshot2.jpeg" alt="Squareme screenshot 2" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/screenshot3.jpeg" alt="Squareme screenshot 3" width="100%"></td>
+    <td align="center"><img src="screenshots/screenshot4.jpeg" alt="Squareme screenshot 4" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/screenshot5.jpeg" alt="Squareme screenshot 5" width="100%"></td>
+    <td align="center"><img src="screenshots/screenshot6.jpeg" alt="Squareme screenshot 6" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/screenshot7.jpeg" alt="Squareme screenshot 7" width="100%"></td>
+    <td align="center"><img src="screenshots/screenshot8.jpeg" alt="Squareme screenshot 8" width="100%"></td>
+  </tr>
+</table>
 
 ## Installation
 
-You can grab the latest APK from the [Releases](https://github.com/TuesdayComet/squareme/releases) page and install it on your Android device (Android 10 / API 29 or newer).
+If an installable build is available, download the APK from the [GitHub Releases](https://github.com/TuesdayComet/squareme/releases) page.
 
-## Getting Started
+Squareme requires **Android 10 (API 29) or newer**. Availability of individual features may depend on the Android version and device.
+
+Only install APKs that you trust and that come from a source you can verify.
+
+## Build from source
 
 ### Requirements
 
-- Android Studio
-- Android SDK (minimum API 29 / Android 10)
-- JDK 11
-- A compatible Android device or emulator
+- Android Studio with support for the project's Android Gradle Plugin
+- Android SDK, including the platform and build tools required by the project
+- A compatible JDK for the project's Gradle version and Gradle configuration
+- An Android 10 (API 29) or newer device, or a compatible emulator
 
-### Build the Project
+**JDK note:** Use the JDK version configured or required by the Gradle project. Gradle 9 requires JDK 17 or newer to run; if the project configures a newer Gradle daemon JVM, use that configured version. The JDK used to run Gradle is separate from the Java/Kotlin bytecode target.
 
-1. Clone this repository:
+### Build steps
+
+1. Clone the repository:
 
    ```bash
-   git clone [https://github.com/TuesdayComet/squareme.git](https://github.com/TuesdayComet/squareme.git)
+   git clone https://github.com/TuesdayComet/squareme.git
+   cd squareme
    ```
 
 2. Open the project in Android Studio.
-3. Allow Gradle to sync.
-4. Build and run Squareme on your Android device or emulator.
+3. Allow Gradle to sync and download the required dependencies.
+4. Select a device or emulator running Android 10 (API 29) or newer.
+5. Build and run the app from Android Studio.
 
-If you encounter build issues, feel free to open an [Issue](https://github.com/TuesdayComet/squareme/issues) and include the relevant error logs.
+You can also build a debug APK from the project root using the Gradle wrapper:
+
+```bash
+./gradlew assembleDebug
+```
+
+If the wrapper script does not have execute permission, run:
+
+```bash
+bash gradlew assembleDebug
+```
+
+If you encounter a build issue, open an [Issue](https://github.com/TuesdayComet/squareme/issues) and include the relevant error message, Android Studio version, and JDK version. Do not include private keys, passwords, signing credentials, or personal machine configuration files.
 
 ## Contributing
 
-Squareme is an independent project, and contributions are always welcome!
+Contributions, bug reports, and feature suggestions are welcome.
 
-Whether you want to fix a bug, improve the interface, optimize performance, or add something new, your help is appreciated.
-
-You can contribute by:
-
-- Reporting bugs
-- Suggesting new features
+You can help by:
+- Reporting reproducible bugs
+- Suggesting improvements or new features
 - Improving existing functionality
 - Submitting pull requests
-- Improving documentation
+- Improving documentation and translations
 
-Every contribution, big or small, can help make Squareme better.
+For code changes, please keep pull requests focused and include a clear description of the change and how it was tested.
 
-## Third-Party Credits
+## Third-party credits
 
-Squareme uses several open-source projects and libraries:
+Squareme uses or builds upon open-source projects and libraries, including:
 
 - [Lawnicons](https://github.com/LawnchairLauncher/lawnicons) — Lawnchair team and contributors (Apache License 2.0)
 - [AndroidSVG](https://github.com/BigBadaboom/androidsvg) — Paul LeBeau / Cave Rock Software (Apache License 2.0)
 - [Jetpack Compose and AndroidX](https://github.com/androidx/androidx) — Android Open Source Project contributors (Apache License 2.0)
 - [LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) — Niladri Hazra (Apache License 2.0)
 
-Third-party components and assets remain subject to their respective licenses and attribution requirements.
+Third-party components, libraries, and assets remain subject to their respective licenses and attribution requirements.
 
-Please refer to the in-app **Settings → Licenses** section and the relevant third-party license files for more information.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="screenshots/screenshot1.jpeg" width="100%"></td>
-    <td><img src="screenshots/screenshot2.jpeg" width="100%"></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/screenshot3.jpeg" width="100%"></td>
-    <td><img src="screenshots/screenshot8.jpeg" width="100%"></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/screenshot5.jpeg" width="100%"></td>
-    <td><img src="screenshots/screenshot6.jpeg" width="100%"></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/screenshot7.jpeg" width="100%"></td>
-    <td><img src="screenshots/screenshot4.jpeg" width="100%"></td>
-  </tr>
-</table>
+Please also refer to the in-app **Settings → Licenses** section and the relevant third-party license files for details.
 
 ## Disclaimer
 
-Squareme is an independent project inspired by the Windows Phone / Metro UI design language.
+Squareme is an independent project inspired by the Windows Phone and Metro UI design language.
 
 It is **not affiliated with, endorsed by, sponsored by, or associated with Microsoft Corporation**.
 
