@@ -87,6 +87,27 @@ Third-party components and assets remain subject to their respective licenses an
 
 Please refer to the in-app **Settings → Licenses** section and the relevant third-party license files for more information.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="screenshots/screenshot1.jpeg" width="100%"></td>
+    <td><img src="screenshots/screenshot2.jpeg" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/screenshot3.jpeg" width="100%"></td>
+    <td><img src="screenshots/screenshot4.jpeg" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/screenshot5.jpeg" width="100%"></td>
+    <td><img src="screenshots/screenshot6.jpeg" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/screenshot7.jpeg" width="100%"></td>
+    <td><img src="screenshots/screenshot8.jpeg" width="100%"></td>
+  </tr>
+</table>
+
 ## Disclaimer
 
 Squareme is an independent project inspired by the Windows Phone / Metro UI design language.
