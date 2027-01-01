@@ -96,7 +96,7 @@ Please refer to the in-app **Settings → Licenses** section and the relevant th
   </tr>
   <tr>
     <td><img src="screenshots/screenshot3.jpeg" width="100%"></td>
-    <td><img src="screenshots/screenshot4.jpeg" width="100%"></td>
+    <td><img src="screenshots/screenshot8.jpeg" width="100%"></td>
   </tr>
   <tr>
     <td><img src="screenshots/screenshot5.jpeg" width="100%"></td>
@@ -104,7 +104,7 @@ Please refer to the in-app **Settings → Licenses** section and the relevant th
   </tr>
   <tr>
     <td><img src="screenshots/screenshot7.jpeg" width="100%"></td>
-    <td><img src="screenshots/screenshot8.jpeg" width="100%"></td>
+    <td><img src="screenshots/screenshot4.jpeg" width="100%"></td>
   </tr>
 </table>
 
