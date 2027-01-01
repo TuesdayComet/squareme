@@ -762,6 +762,7 @@ internal fun HomeScreen(
                                         hasAccess = hasMediaAccess,
                                         tileBackground = tileBackground,
                                         transparentBackground = false,
+                                        isCompact = dims == "2x2",
                                         modifier = Modifier.fillMaxSize(),
                                         onEnableAccess = { context.launchSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), R.string.notification_settings_open_failed) },
                                         onOpenMediaApp = {

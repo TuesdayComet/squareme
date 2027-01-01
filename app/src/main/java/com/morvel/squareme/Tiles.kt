@@ -585,62 +585,132 @@ private fun HourlyForecastStrip(items: List<HourlyWeather>, fontSize: androidx.c
 }
 
 @Composable
-internal fun MusicTile(snapshot: MusicSnapshot, hasAccess: Boolean, tileBackground: TileBackgroundOption, transparentBackground: Boolean, modifier: Modifier = Modifier, onEnableAccess: () -> Unit, onOpenMediaApp: () -> Unit) {
+internal fun MusicTile(
+    snapshot: MusicSnapshot,
+    hasAccess: Boolean,
+    tileBackground: TileBackgroundOption,
+    transparentBackground: Boolean,
+    isCompact: Boolean = false,
+    modifier: Modifier = Modifier,
+    onEnableAccess: () -> Unit,
+    onOpenMediaApp: () -> Unit
+) {
     val (tintPosition, foreground) = glassIconTint(tileBackground)
-    Row(modifier.then(tintPosition).liquidGlassSurface(
+    val tileModifier = modifier.then(tintPosition).liquidGlassSurface(
         shape = LocalTileCornerShape.current,
         normalBrush = if (transparentBackground) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else tileBackground.brush,
         tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
-    ).clip(LocalTileCornerShape.current)) {
-        Box(
-            Modifier.weight(1f).fillMaxHeight()
-                .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
-                .clickable(onClick = if (!hasAccess) onEnableAccess else onOpenMediaApp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (snapshot.artwork != null) {
-                androidx.compose.foundation.Image(snapshot.artwork.asImageBitmap(), contentDescription = androidx.compose.ui.res.stringResource(R.string.music_album_art), modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            } else Text("♫", color = tileIconTint(tileBackground), fontSize = 48.sp)
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-            val titleSize = (maxHeight.value * 0.15f).coerceIn(10f, 18f).sp
-            val artistSize = (maxHeight.value * 0.112f).coerceIn(9f, 14f).sp
-            Column(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth()
-                    .then(if (!hasAccess) Modifier.clickable(onClick = onEnableAccess) else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.Center
+    ).clip(LocalTileCornerShape.current)
+
+    if (isCompact) {
+        // Compact 2x2 player: artwork fills the tile and transport controls sit
+        // directly over the cover. Keep the same MediaPlaybackStore actions used
+        // by the wide player so both layouts control the same active session.
+        Box(tileModifier) {
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
+                    .clickable(onClick = if (!hasAccess) onEnableAccess else onOpenMediaApp),
+                contentAlignment = Alignment.Center
             ) {
-                val heading = when {
-                    !hasAccess -> androidx.compose.ui.res.stringResource(R.string.media_access_required)
-                    !snapshot.hasSession -> androidx.compose.ui.res.stringResource(R.string.music_not_playing)
-                    else -> snapshot.title.ifBlank { androidx.compose.ui.res.stringResource(R.string.unknown_track) }
+                if (snapshot.artwork != null) {
+                    androidx.compose.foundation.Image(
+                        snapshot.artwork.asImageBitmap(),
+                        contentDescription = androidx.compose.ui.res.stringResource(R.string.music_album_art),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                } else {
+                    Text("♫", color = tileIconTint(tileBackground), fontSize = 56.sp)
                 }
-                val subtitle = when {
-                    !hasAccess -> androidx.compose.ui.res.stringResource(R.string.tap_to_grant_access)
-                    snapshot.artist.isNotBlank() -> snapshot.artist
-                    snapshot.hasSession -> androidx.compose.ui.res.stringResource(R.string.media_player)
-                    else -> androidx.compose.ui.res.stringResource(R.string.media_player_tap_to_open)
+            }
+
+            val controlBackground = Color.Black.copy(alpha = 0.40f)
+            Row(
+                Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(controlBackground)
+                        .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.previous() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("|◀", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text(heading, color = foreground, fontSize = titleSize, lineHeight = titleSize * 1.2f, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
-                Text(
-                    subtitle,
-                    color = foreground.copy(alpha = 0.78f),
-                    fontSize = artistSize,
-                    lineHeight = artistSize * 1.2f,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(controlBackground)
+                        .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.togglePlayback() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (snapshot.playing) "Ⅱ" else "▶", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(controlBackground)
+                        .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.next() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("▶|", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
-            val mediaIconTint = foreground
-            Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Text("|◀", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
-                Text(if (snapshot.playing) "Ⅱ" else "▶", color = mediaIconTint, fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
-                Text("▶|", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
+        }
+    } else {
+        Row(tileModifier) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .then(if (transparentBackground) Modifier else Modifier.background(tileBackground.brush))
+                    .clickable(onClick = if (!hasAccess) onEnableAccess else onOpenMediaApp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (snapshot.artwork != null) {
+                    androidx.compose.foundation.Image(
+                        snapshot.artwork.asImageBitmap(),
+                        contentDescription = androidx.compose.ui.res.stringResource(R.string.music_album_art),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                } else Text("♫", color = tileIconTint(tileBackground), fontSize = 48.sp)
             }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val titleSize = (maxHeight.value * 0.15f).coerceIn(10f, 18f).sp
+                val artistSize = (maxHeight.value * 0.112f).coerceIn(9f, 14f).sp
+                Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .then(if (!hasAccess) Modifier.clickable(onClick = onEnableAccess) else Modifier)
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val heading = when {
+                            !hasAccess -> androidx.compose.ui.res.stringResource(R.string.media_access_required)
+                            !snapshot.hasSession -> androidx.compose.ui.res.stringResource(R.string.music_not_playing)
+                            else -> snapshot.title.ifBlank { androidx.compose.ui.res.stringResource(R.string.unknown_track) }
+                        }
+                        val subtitle = when {
+                            !hasAccess -> androidx.compose.ui.res.stringResource(R.string.tap_to_grant_access)
+                            snapshot.artist.isNotBlank() -> snapshot.artist
+                            snapshot.hasSession -> androidx.compose.ui.res.stringResource(R.string.media_player)
+                            else -> androidx.compose.ui.res.stringResource(R.string.media_player_tap_to_open)
+                        }
+                        Text(heading, color = foreground, fontSize = titleSize, lineHeight = titleSize * 1.2f, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_000))
+                        Text(
+                            subtitle,
+                            color = foreground.copy(alpha = 0.78f),
+                            fontSize = artistSize,
+                            lineHeight = artistSize * 1.2f,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    val mediaIconTint = foreground
+                    Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        Text("|◀", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.previous() })
+                        Text(if (snapshot.playing) "Ⅱ" else "▶", color = mediaIconTint, fontSize = 27.sp, modifier = Modifier.clickable { MediaPlaybackStore.togglePlayback() })
+                        Text("▶|", color = mediaIconTint, fontSize = 22.sp, modifier = Modifier.clickable { MediaPlaybackStore.next() })
+                    }
+                }
             }
         }
     }
