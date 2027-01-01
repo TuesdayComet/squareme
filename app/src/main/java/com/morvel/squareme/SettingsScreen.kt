@@ -1,5 +1,8 @@
 package com.morvel.squareme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.graphics.BitmapFactory
@@ -114,7 +117,9 @@ internal fun MetroSettingsScreen(
     onWeatherLocationSelected: (WeatherPlace) -> Unit,
     onWeatherBackgroundChanged: (String) -> Unit,
     onClockWidgetChanged: (Boolean) -> Unit,
-    onMusicWidgetChanged: (Boolean) -> Unit
+    onMusicWidgetChanged: (Boolean) -> Unit,
+    openWallpaperPickerRequest: Int = 0,
+    onWallpaperPickerRequestConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("launcher", 0) }
@@ -137,6 +142,7 @@ internal fun MetroSettingsScreen(
     var locationResults by remember { mutableStateOf(emptyList<WeatherPlace>()) }
     var locationSearchLoading by remember { mutableStateOf(false) }
     var locationMenuExpanded by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(mediaAccess) {
         liveNotificationTilesEnabled = prefs.getBoolean("live_notification_tiles_enabled", false)
@@ -162,6 +168,23 @@ internal fun MetroSettingsScreen(
     val selected = (tileBackgroundOptions + liquidGlassColorOptions).firstOrNull { it.key == selectedBackgroundKey } ?: tileBackgroundOptions.first()
     val availableColorOptions = remember(appearance.mode) { tileBackgroundOptionsForMode(appearance.mode) }
     val scope = rememberCoroutineScope()
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val success = withContext(Dispatchers.IO) { SquaremeBackup.create(context, uri) }
+            Toast.makeText(
+                context,
+                context.getString(if (success) R.string.backup_create_success else R.string.backup_create_error),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingRestoreUri = uri
+    }
     val wallpaperFileName = if (appearance.isLiquidGlass) "liquid_glass_background.jpg" else "launcher_background.jpg"
     var hasCustomPhoto by remember(appearance.mode) { mutableStateOf(false) }
     LaunchedEffect(appearance.photoVersion, appearance.mode) {
@@ -249,6 +272,13 @@ internal fun MetroSettingsScreen(
     val accent = selected.colors.first()
     val tabs = listOf(R.string.tab_appearance, R.string.tab_tiles, R.string.tab_tools, R.string.tab_general, R.string.tab_about)
     var tab by remember { mutableStateOf(0) }
+    LaunchedEffect(openWallpaperPickerRequest) {
+        if (openWallpaperPickerRequest > 0) {
+            tab = 0
+            showWallpaperPicker = true
+            onWallpaperPickerRequestConsumed()
+        }
+    }
     val pageScroll = rememberScrollState()
     LaunchedEffect(tab) { pageScroll.scrollTo(0) }
     val toolsVersion by SystemToolsSignal.version.collectAsState()
@@ -266,6 +296,40 @@ internal fun MetroSettingsScreen(
     var showToolPicker by remember { mutableStateOf(false) }
     var showCustomEngineDialog by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
+
+    pendingRestoreUri?.let { restoreUri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            containerColor = Color(0xFF1C1C1C),
+            titleContentColor = Color.White,
+            textContentColor = Color.LightGray,
+            shape = RectangleShape,
+            title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_restore_confirm_title)) },
+            text = { Text(androidx.compose.ui.res.stringResource(R.string.backup_restore_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestoreUri = null
+                    scope.launch {
+                        val restored = withContext(Dispatchers.IO) { SquaremeBackup.restore(context, restoreUri) }
+                        Toast.makeText(
+                            context,
+                            context.getString(if (restored) R.string.backup_restore_success else R.string.backup_restore_error),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        if (restored) {
+                            delay(450)
+                            context.findActivity()?.recreate()
+                        }
+                    }
+                }) { Text(androidx.compose.ui.res.stringResource(R.string.backup_restore_confirm_action), color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreUri = null }) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.cancel), color = Color.LightGray)
+                }
+            }
+        )
+    }
 
     Column(Modifier.fillMaxSize().launcherBackdrop(0.78f, drawPhoto = false).padding(top = 28.dp)) {
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -436,7 +500,6 @@ internal fun MetroSettingsScreen(
                         }
                     }
 
-                    SettingsSectionTitle("Seçenekler")
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val optionSize = ((maxWidth - 16.dp) / 3).coerceAtMost(108.dp)
                         Row(
@@ -444,7 +507,7 @@ internal fun MetroSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                         ) {
                             SquareSettingChoice(
-                                title = if (weatherBackgroundMode == "system") "Sistem Rengi" else "Şeffaf",
+                                title = if (weatherBackgroundMode == "system") androidx.compose.ui.res.stringResource(R.string.system_color) else androidx.compose.ui.res.stringResource(R.string.transparent),
                                 isSelected = weatherBackgroundMode == "system",
                                 accent = selected.brush,
                                 modifier = Modifier.size(optionSize)
@@ -464,7 +527,7 @@ internal fun MetroSettingsScreen(
                                 onMusicWidgetChanged(next)
                             }
                             SquareSettingChoice(
-                                title = "Saat / Hava",
+                                title = androidx.compose.ui.res.stringResource(R.string.clock_weather_widget),
                                 isSelected = clockWidgetEnabled,
                                 accent = selected.brush,
                                 modifier = Modifier.size(optionSize)
@@ -537,7 +600,7 @@ internal fun MetroSettingsScreen(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("Widget style", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        Text(androidx.compose.ui.res.stringResource(R.string.widget_style), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
                         val styles = listOf(
                             "Metro Classic" to "classic",
                             "Liquid Glass" to "glass",
@@ -770,7 +833,7 @@ internal fun MetroSettingsScreen(
                         }
                         SettingsOption(
                             androidx.compose.ui.res.stringResource(R.string.media_notification_access),
-                            if (mediaAccess) androidx.compose.ui.res.stringResource(R.string.music_notifications_enabled) else androidx.compose.ui.res.stringResource(R.string.grant_media_notification_access),
+                            "",
                             "♫", accent = selected.brush,
                             badge = if (mediaAccess) androidx.compose.ui.res.stringResource(R.string.on) else androidx.compose.ui.res.stringResource(R.string.off),
                             badgeColor = if (mediaAccess) Color(0xFF7BD88F) else Color(0xFFE0A050)
@@ -779,11 +842,7 @@ internal fun MetroSettingsScreen(
                         }
                         SettingsToggle(
                             title = androidx.compose.ui.res.stringResource(R.string.live_notification_tiles_title),
-                            summary = if (mediaAccess) {
-                                androidx.compose.ui.res.stringResource(R.string.live_notification_tiles_summary)
-                            } else {
-                                androidx.compose.ui.res.stringResource(R.string.live_notification_access_required)
-                            },
+                            summary = "",
                             checked = liveNotificationTilesEnabled,
                             accent = selected.brush
                         ) { enabled ->
@@ -824,6 +883,21 @@ internal fun MetroSettingsScreen(
                         ) {
                             showHiddenAppsDialog = true
                         }
+                        SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.backup_restore_title))
+                        SettingsOption(
+                            androidx.compose.ui.res.stringResource(R.string.backup_create_action),
+                            "",
+                            "↓", accent = selected.brush
+                        ) {
+                            createBackupLauncher.launch("Squareme_Backup.zip")
+                        }
+                        SettingsOption(
+                            androidx.compose.ui.res.stringResource(R.string.backup_restore_action),
+                            "",
+                            "↑", accent = selected.brush
+                        ) {
+                            restoreBackupLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                        }
                     }
                 }
 
@@ -843,10 +917,10 @@ internal fun MetroSettingsScreen(
                     )
 
                     SettingsSectionTitle(androidx.compose.ui.res.stringResource(R.string.third_party_components))
-                    AboutLinkCard("Lawnicons", "Lawnchair team and contributors · Apache License 2.0", "https://github.com/LawnchairLauncher/lawnicons")
-                    AboutLinkCard("AndroidSVG", "Paul LeBeau / Cave Rock Software Ltd. · Apache License 2.0", "https://github.com/BigBadaboom/androidsvg")
-                    AboutLinkCard("Jetpack Compose and AndroidX", "Android Open Source Project contributors · Apache License 2.0", "https://developer.android.com/jetpack")
-                    AboutLinkCard("LiquidDroid", "Niladri Hazra · Apache License 2.0", "https://github.com/NiladriHazra/LiquidDroid")
+                    AboutLinkCard("Lawnicons", androidx.compose.ui.res.stringResource(R.string.credit_lawnicons), "https://github.com/LawnchairLauncher/lawnicons")
+                    AboutLinkCard("AndroidSVG", androidx.compose.ui.res.stringResource(R.string.credit_androidsvg), "https://github.com/BigBadaboom/androidsvg")
+                    AboutLinkCard("Jetpack Compose and AndroidX", androidx.compose.ui.res.stringResource(R.string.credit_androidx), "https://developer.android.com/jetpack")
+                    AboutLinkCard("LiquidDroid", androidx.compose.ui.res.stringResource(R.string.credit_liquiddroid), "https://github.com/NiladriHazra/LiquidDroid")
                     Spacer(Modifier.height(12.dp))
                     SettingsOption(androidx.compose.ui.res.stringResource(R.string.licenses), androidx.compose.ui.res.stringResource(R.string.apache_license_only), "©", accent = selected.brush) { showLicenses = true }
                     Spacer(Modifier.height(20.dp))
@@ -884,7 +958,7 @@ internal fun MetroSettingsScreen(
                                     selectedAppLanguage = tag
                                     prefs.edit().putString("app_language", tag).apply()
                                     showLanguagePicker = false
-                                    (context as? android.app.Activity)?.recreate()
+                                    context.findActivity()?.recreate()
                                 }
                                 .padding(horizontal = 10.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1222,6 +1296,13 @@ internal fun MetroSettingsScreen(
 }
 
 /** Row and card surface: translucent black in Modern mode and dark gray in Classic mode. */
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 private fun surfaceColor(): Color = if (LocalAppearance.current.isModern) Color(0x8C000000) else Color(0xFF1C1C1C)
 

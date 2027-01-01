@@ -92,12 +92,19 @@ internal fun readGestureAssignments(prefs: SharedPreferences): LinkedHashMap<Ges
             ?: defaults.getValue(direction)
     }
 
-    // Keep the application menu mandatory even if an old or incomplete preference set is found.
-    if (result.values.count { it == GestureAction.DRAWER } != 1) {
-        GestureDirection.entries.forEach { direction ->
-            if (result[direction] == GestureAction.DRAWER) result[direction] = GestureAction.NONE
-        }
-        result[GestureDirection.LEFT] = GestureAction.DRAWER
+    // The app drawer is permanently opened by a left swipe. If an older setting
+    // placed it elsewhere, move the previous left-swipe action to that direction.
+    val previousDrawerDirection = result.entries.firstOrNull { it.value == GestureAction.DRAWER }?.key
+    if (previousDrawerDirection != null && previousDrawerDirection != GestureDirection.LEFT) {
+        val previousLeftAction = result.getValue(GestureDirection.LEFT)
+        result[previousDrawerDirection] =
+            if (previousLeftAction == GestureAction.DRAWER) GestureAction.NONE else previousLeftAction
+    }
+    result[GestureDirection.LEFT] = GestureAction.DRAWER
+
+    // No other direction may open the app drawer.
+    GestureDirection.entries.filter { it != GestureDirection.LEFT }.forEach { direction ->
+        if (result[direction] == GestureAction.DRAWER) result[direction] = GestureAction.NONE
     }
 
     // A built-in action or app can only occupy one direction. Repair duplicate saved values safely.
@@ -121,8 +128,8 @@ internal fun assignGestureAction(
     val oldAction = next.getValue(direction)
     if (oldAction == newAction) return true
 
-    // Never allow the mandatory application menu to be removed or replaced by a new, unassigned action.
-    if (oldAction == GestureAction.DRAWER && newAction !in next.values) return false
+    // Keep the drawer exclusively bound to a left swipe.
+    if (direction == GestureDirection.LEFT || newAction == GestureAction.DRAWER) return false
 
     val previousDirection = if (newAction == GestureAction.NONE) null else
         next.entries.firstOrNull { (existingDirection, action) -> existingDirection != direction && action == newAction }?.key
@@ -213,7 +220,7 @@ internal fun GestureSettingsSection(
                 Modifier.fillMaxWidth()
                     .background(Color.White.copy(alpha = 0.055f), RoundedCornerShape(8.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-                    .clickable { expanded = true }
+                    .clickable(enabled = direction != GestureDirection.LEFT) { expanded = true }
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -228,10 +235,11 @@ internal fun GestureSettingsSection(
                     Text(gestureLocalizedText(context, language, direction.preferenceKey), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     Text(gestureActionLabel(context, action, apps, language), color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
                 }
-                Text("⌄", color = Color.White, fontSize = 22.sp)
+                if (direction != GestureDirection.LEFT) {
+                    Text("⌄", color = Color.White, fontSize = 22.sp)
+                }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     listOf(
-                        GestureAction.DRAWER,
                         GestureAction.SEARCH,
                         GestureAction.TOOLS,
                         GestureAction.NOTIFICATIONS,
@@ -239,7 +247,7 @@ internal fun GestureSettingsSection(
                     ).forEach { option ->
                         DropdownMenuItem(
                             text = { Text(gestureActionLabel(context, option, apps, language)) },
-                            enabled = !(action == GestureAction.DRAWER && option == GestureAction.NONE),
+                            enabled = true,
                             onClick = {
                                 expanded = false
                                 if (!assignGestureAction(prefs, direction, option)) {

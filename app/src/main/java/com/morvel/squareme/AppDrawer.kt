@@ -115,6 +115,8 @@ internal fun AppDrawerScreen(
     onWeatherBackgroundChanged: (String) -> Unit, onWeatherWidgetStyleChanged: (String) -> Unit,
     onClockWidgetChanged: (Boolean) -> Unit, onMusicWidgetChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit, onBackFromSettings: () -> Unit,
+    openWallpaperPickerRequest: Int = 0,
+    onWallpaperPickerRequestConsumed: () -> Unit = {},
     onTileBackgroundChanged: (TileBackgroundOption) -> Unit,
     onLaunch: (LaunchableApp) -> Unit, onAdd: (LaunchableApp) -> Unit
 ) {
@@ -210,7 +212,9 @@ internal fun AppDrawerScreen(
             onWeatherLocationSelected = onWeatherLocationSelected,
             onWeatherBackgroundChanged = onWeatherBackgroundChanged,
             onClockWidgetChanged = onClockWidgetChanged,
-            onMusicWidgetChanged = onMusicWidgetChanged
+            onMusicWidgetChanged = onMusicWidgetChanged,
+            openWallpaperPickerRequest = openWallpaperPickerRequest,
+            onWallpaperPickerRequestConsumed = onWallpaperPickerRequestConsumed
         )
     } else Column(
         Modifier.fillMaxSize()

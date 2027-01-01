@@ -127,7 +127,9 @@ internal fun HomeScreen(
     onMusicWidgetChanged: (Boolean) -> Unit,
     onTileDrag: (Boolean) -> Unit,
     onGridRowsChanged: (Int) -> Unit,
-    onDoubleTapEmptySpace: () -> Unit
+    layoutLocked: Boolean,
+    onDoubleTapEmptySpace: () -> Unit,
+    onEmptySpaceLongPress: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -596,27 +598,54 @@ internal fun HomeScreen(
             val unitStepPx = with(density) { unitStep.toPx() }
             val gridOrigin = remember { mutableStateOf(Offset.Zero) }
             val gridBounds = remember { mutableStateOf(Rect.Zero) }
+            val isTileAt: (Offset) -> Boolean = { point ->
+                tileOrder.any { id ->
+                    val position = boundedPositions[id] ?: return@any false
+                    val (span, heightUnits) = tileUnits(id, tileSizes, gridColumns)
+                    val left = unitStep * position.x
+                    val top = unitStep * position.y
+                    val tileWidth = cell * span + gap * (span - 1)
+                    val tileHeight = cell * heightUnits + gap * (heightUnits - 1)
+                    val leftPx = with(density) { left.toPx() }
+                    val topPx = with(density) { top.toPx() }
+                    val rightPx = with(density) { (left + tileWidth).toPx() }
+                    val bottomPx = with(density) { (top + tileHeight).toPx() }
+                    point.x in leftPx..rightPx && point.y in topPx..bottomPx
+                }
+            }
             Box(
                 Modifier.fillMaxSize()
                     // Don't clip tiles at the edges while they animate.
                     .graphicsLayer { clip = Turnstile.phase == TurnstilePhase.IDLE }
                     .pointerInput(tileOrder, tileSizes, boundedPositions, onDoubleTapEmptySpace) {
                         detectTapGestures(onDoubleTap = { tap ->
-                            val tappedTile = tileOrder.any { id ->
-                                val position = boundedPositions[id] ?: return@any false
-                                val (span, heightUnits) = tileUnits(id, tileSizes, gridColumns)
-                                val left = unitStep * position.x
-                                val top = unitStep * position.y
-                                val tileWidth = cell * span + gap * (span - 1)
-                                val tileHeight = cell * heightUnits + gap * (heightUnits - 1)
-                                val leftPx = with(density) { left.toPx() }
-                                val topPx = with(density) { top.toPx() }
-                                val rightPx = with(density) { (left + tileWidth).toPx() }
-                                val bottomPx = with(density) { (top + tileHeight).toPx() }
-                                tap.x in leftPx..rightPx && tap.y in topPx..bottomPx
-                            }
-                            if (!tappedTile) onDoubleTapEmptySpace()
+                            if (!isTileAt(tap)) onDoubleTapEmptySpace()
                         })
+                    }
+                    .pointerInput(tileOrder, tileSizes, boundedPositions, onEmptySpaceLongPress) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var moved = false
+                            var released = false
+                            val completed = withTimeoutOrNull(1_000L) {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        released = true
+                                        return@withTimeoutOrNull false
+                                    }
+                                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                        moved = true
+                                        return@withTimeoutOrNull false
+                                    }
+                                }
+                                false
+                            }
+                            if (completed == null && !released && !moved && !isTileAt(down.position)) {
+                                onEmptySpaceLongPress()
+                            }
+                        }
                     }
                     .onGloballyPositioned { coords ->
                         gridOrigin.value = coords.localToRoot(Offset.Zero)
@@ -678,8 +707,9 @@ internal fun HomeScreen(
                                     }
                                 },
                                 onTileDrag = onTileDrag,
+                                layoutLocked = layoutLocked,
                                 onClick = {
-                                if (id == "weather") menuTarget = id
+                                if (id == "weather" && !layoutLocked) menuTarget = id
                                 else if (folderId != null) {
                                     openFolderSourceBounds = folderTileBounds[folderId]
                                     openFolder = folderId
@@ -817,7 +847,7 @@ internal fun HomeScreen(
                                                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                                     colorFilter = if (pinned.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
                                                 )
-                                                NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                                                NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.CenterEnd).padding(4.dp))
                                             }
                                         }
                                         val liveFeed = notificationTileFeeds[pinned.packageName]

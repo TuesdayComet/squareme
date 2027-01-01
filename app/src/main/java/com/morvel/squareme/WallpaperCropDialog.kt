@@ -46,7 +46,7 @@ internal fun WallpaperCropDialog(
     var centerX by remember(uri) { mutableFloatStateOf(0.5f) }
     var centerY by remember(uri) { mutableFloatStateOf(0.5f) }
     val metrics = context.resources.displayMetrics
-    // Metro Modern uses a two-screen panorama; Liquid Glass keeps one fixed image per screen.
+    // Both Modern and Liquid Glass use one fixed wallpaper crop per screen.
     val screenAspect = metrics.widthPixels.toFloat() / metrics.heightPixels.toFloat()
     val cropAspect = ((if (panoramic) 2f else 1f) * screenAspect).coerceIn(0.5f, 3f)
 

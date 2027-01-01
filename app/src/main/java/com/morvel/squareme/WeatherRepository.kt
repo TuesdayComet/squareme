@@ -1,5 +1,6 @@
 package com.morvel.squareme
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,7 +59,7 @@ internal object WeatherRepository {
         }
     }
 
-    fun fetch(latitude: Double, longitude: Double): WeatherInfo? {
+    fun fetch(context: Context, latitude: Double, longitude: Double): WeatherInfo? {
         if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=$latitude&longitude=$longitude" +
@@ -90,7 +91,7 @@ internal object WeatherRepository {
             )
         }
         return WeatherInfo(
-            "${temp.roundToInt()}°", iconFor(code, day), descriptionFor(code),
+            "${temp.roundToInt()}°", iconFor(code, day), descriptionFor(context, code),
             if (min.isNaN()) "--°" else "${min.roundToInt()}°",
             if (max.isNaN()) "--°" else "${max.roundToInt()}°",
             hourly,
@@ -99,25 +100,24 @@ internal object WeatherRepository {
         )
     }
 
-    private fun descriptionFor(code: Int): String {
-        val tr = Locale.getDefault().language == "tr"
-        return when (code) {
-            0 -> if (tr) "Açık" else "Clear"
-            1 -> if (tr) "Çoğunlukla açık" else "Mainly clear"
-            2 -> if (tr) "Parçalı bulutlu" else "Partly cloudy"
-            3 -> if (tr) "Kapalı" else "Overcast"
-            45, 48 -> if (tr) "Sisli" else "Fog"
-            51, 53, 55 -> if (tr) "Çisenti" else "Drizzle"
-            56, 57 -> if (tr) "Dondurucu çisenti" else "Freezing drizzle"
-            61, 63, 65 -> if (tr) "Yağmurlu" else "Rain"
-            66, 67 -> if (tr) "Dondurucu yağmur" else "Freezing rain"
-            71, 73, 75, 77 -> if (tr) "Karlı" else "Snow"
-            80, 81, 82 -> if (tr) "Sağanak yağış" else "Rain showers"
-            85, 86 -> if (tr) "Kar sağanağı" else "Snow showers"
-            95, 96, 99 -> if (tr) "Gök gürültülü fırtına" else "Thunderstorm"
-            else -> if (tr) "Hava durumu" else "Weather"
+    private fun descriptionFor(context: Context, code: Int): String = context.getString(
+        when (code) {
+            0 -> R.string.weather_clear
+            1 -> R.string.weather_mainly_clear
+            2 -> R.string.weather_partly_cloudy
+            3 -> R.string.weather_overcast
+            45, 48 -> R.string.weather_fog
+            51, 53, 55 -> R.string.weather_drizzle
+            56, 57 -> R.string.weather_freezing_drizzle
+            61, 63, 65 -> R.string.weather_rain
+            66, 67 -> R.string.weather_freezing_rain
+            71, 73, 75, 77 -> R.string.weather_snow
+            80, 81, 82 -> R.string.weather_rain_showers
+            85, 86 -> R.string.weather_snow_showers
+            95, 96, 99 -> R.string.weather_thunderstorm
+            else -> R.string.weather_general
         }
-    }
+    )
 
     private fun getJson(address: String): JSONObject {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {

@@ -23,25 +23,18 @@ internal object ScreenLockController {
                 .onFailure {
                     Toast.makeText(
                         context,
-                        if (context.resources.configuration.locales[0].language == "tr")
-                            "Ekran kilitlenemedi."
-                        else
-                            "Unable to lock the screen.",
+                        context.getString(R.string.screen_lock_failed),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             return
         }
 
-        val isTurkish = context.resources.configuration.locales[0].language == "tr"
         val request = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                if (isTurkish)
-                    "Squareme, çift dokunma hareketiyle ekranı kilitlemek için bu cihaz yöneticisi iznini kullanır."
-                else
-                    "Squareme uses this device administrator permission only to lock the screen when you double-tap the home screen."
+                context.getString(R.string.device_admin_explanation)
             )
             if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -50,7 +43,7 @@ internal object ScreenLockController {
             .onFailure {
                 Toast.makeText(
                     context,
-                    if (isTurkish) "Cihaz yöneticisi ayarları açılamadı." else "Could not open device administrator settings.",
+                    context.getString(R.string.device_admin_settings_open_failed),
                     Toast.LENGTH_SHORT
                 ).show()
             }

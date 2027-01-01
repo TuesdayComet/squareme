@@ -76,6 +76,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +98,7 @@ import kotlin.math.roundToInt
 import com.morvel.squareme.ui.liquiddroid.liquidGlassSurface
 
 @Composable
-internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, dragBounds: Rect = Rect.Zero, isDropTarget: Boolean = false, onDragPosition: (Offset?) -> Unit = {}, onTileDrag: (Boolean) -> Unit, onClick: () -> Unit, onLongPress: () -> Unit, onDrop: (Offset) -> Unit, content: @Composable () -> Unit) {
+internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, dragBounds: Rect = Rect.Zero, isDropTarget: Boolean = false, onDragPosition: (Offset?) -> Unit = {}, onTileDrag: (Boolean) -> Unit, onClick: () -> Unit, onLongPress: () -> Unit, onDrop: (Offset) -> Unit, layoutLocked: Boolean = false, content: @Composable () -> Unit) {
     var offset by remember(id) { mutableStateOf(Offset.Zero) }
     var center by remember(id) { mutableStateOf(Offset.Zero) }
     var armedVisual by remember(id) { mutableStateOf(false) }
@@ -119,9 +120,31 @@ internal fun DragReorderTile(id: String, width: androidx.compose.ui.unit.Dp, hei
             rotationX = pressTilt
             cameraDistance = 12f * density.density
         }
-        .pointerInput(id, dragBounds) {
+        .pointerInput(id, dragBounds, layoutLocked) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                if (layoutLocked) {
+                    var movedWhileLocked = false
+                    var releasedWhileLocked = false
+                    val completedTap = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                releasedWhileLocked = true
+                                return@withTimeoutOrNull true
+                            }
+                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                movedWhileLocked = true
+                                change.consume()
+                                return@withTimeoutOrNull false
+                            }
+                        }
+                        false
+                    }
+                    if (completedTap == true && releasedWhileLocked && !movedWhileLocked) onClick()
+                    return@awaitEachGesture
+                }
                 pressedVisual = true
                 val startCenter = center
                 var lastPosition = down.position
@@ -329,7 +352,7 @@ private fun GlassWeatherClockTile(
                     Column(Modifier.weight(1f)) {
                         Text(location, color = foreground, fontSize = small, maxLines = 1)
                         Text(weather.description, color = foreground.copy(alpha = .75f), fontSize = (small.value * .9f).sp, maxLines = 1)
-                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = foreground.copy(alpha = .68f), fontSize = (small.value * .78f).sp, maxLines = 1)
+                        Text("${stringResource(R.string.humidity)} ${weather.humidity} · ${stringResource(R.string.wind)} ${weather.wind}", color = foreground.copy(alpha = .68f), fontSize = (small.value * .78f).sp, maxLines = 1)
                     }
                     Text("↓ ${weather.minimum}  ↑ ${weather.maximum}", color = foreground, fontSize = small, fontWeight = FontWeight.Medium)
                 }
@@ -382,7 +405,7 @@ private fun SplitWeatherClockTile(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(location, color = foreground, fontSize = infoSize, maxLines = 1)
-                        Text("Humidity ${weather.humidity} · Wind ${weather.wind}", color = foreground.copy(alpha = .7f), fontSize = (infoSize.value * .78f).sp, maxLines = 1)
+                        Text("${stringResource(R.string.humidity)} ${weather.humidity} · ${stringResource(R.string.wind)} ${weather.wind}", color = foreground.copy(alpha = .7f), fontSize = (infoSize.value * .78f).sp, maxLines = 1)
                     }
                     Text("↓ ${weather.minimum}   ↑ ${weather.maximum}", color = foreground, fontSize = infoSize, fontWeight = FontWeight.Medium)
                 }
@@ -484,7 +507,7 @@ private fun GalleryWeatherClockTile(
                         Text(weather.temperature, color = accent, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text("${weather.description}   LOW ${weather.minimum}  /  HIGH ${weather.maximum}", color = ink, fontSize = small, maxLines = 1)
+                Text("${weather.description}   ${stringResource(R.string.low)} ${weather.minimum}  /  ${stringResource(R.string.high)} ${weather.maximum}", color = ink, fontSize = small, maxLines = 1)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(accent.copy(alpha = .65f)))
                 HourlyForecastStrip(weather.hourly, small, ink)
             }
@@ -502,8 +525,8 @@ private fun GalleryWeatherClockTile(
                 }
                 Text(weather.description, color = ink, fontSize = small)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("LOW  ${weather.minimum}", color = accent, fontSize = small)
-                    Text("HIGH  ${weather.maximum}", color = accent, fontSize = small)
+                    Text("${stringResource(R.string.low)}  ${weather.minimum}", color = accent, fontSize = small)
+                    Text("${stringResource(R.string.high)}  ${weather.maximum}", color = accent, fontSize = small)
                 }
                 HourlyForecastStrip(weather.hourly, small, ink)
             }
@@ -542,8 +565,8 @@ private fun GalleryWeatherClockTile(
                 }
                 Text(weather.description, color = ink, fontSize = small)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Min ${weather.minimum}", color = accent, fontSize = small, fontWeight = FontWeight.SemiBold)
-                    Text("Max ${weather.maximum}", color = accent, fontSize = small, fontWeight = FontWeight.SemiBold)
+                    Text("${stringResource(R.string.min)} ${weather.minimum}", color = accent, fontSize = small, fontWeight = FontWeight.SemiBold)
+                    Text("${stringResource(R.string.max)} ${weather.maximum}", color = accent, fontSize = small, fontWeight = FontWeight.SemiBold)
                 }
                 HourlyForecastStrip(weather.hourly, small, ink)
             }
@@ -561,7 +584,7 @@ private fun GalleryWeatherClockTile(
                 }
                 Text(weather.description, color = ink, fontSize = small)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Nem ${weather.humidity}  ·  Rüzgar ${weather.wind}", color = ink.copy(alpha = .7f), fontSize = small)
+                    Text("${stringResource(R.string.humidity)} ${weather.humidity}  ·  ${stringResource(R.string.wind)} ${weather.wind}", color = ink.copy(alpha = .7f), fontSize = small)
                     Text("↓ ${weather.minimum}   ↑ ${weather.maximum}", color = ink, fontSize = small, fontWeight = FontWeight.SemiBold)
                 }
                 HourlyForecastStrip(weather.hourly, small, ink)

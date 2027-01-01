@@ -69,7 +69,24 @@ internal val builtInWallpapers = listOf(
     BuiltInWallpaper("manzara_gece", R.string.wallpaper_manzara_gece, "Manzara_Gece.webp"),
     BuiltInWallpaper("manzara_gol", R.string.wallpaper_manzara_gol, "Manzara_Gol.webp"),
     BuiltInWallpaper("manzara_gunbatimi", R.string.wallpaper_manzara_gunbatimi, "Manzara_Gunbatimi.webp"),
-    BuiltInWallpaper("manzara_sakura", R.string.wallpaper_manzara_sakura, "Manzara_Sakura.webp")
+    BuiltInWallpaper("manzara_sakura", R.string.wallpaper_manzara_sakura, "Manzara_Sakura.webp"),
+    BuiltInWallpaper("aurora_midnight", R.string.wallpaper_aurora_midnight, "Aurora_Midnight.webp"),
+    BuiltInWallpaper("cherry_night_moon", R.string.wallpaper_cherry_night_moon, "Cherry_Night_Moon.webp"),
+    BuiltInWallpaper("crimson_nebula", R.string.wallpaper_crimson_nebula, "Crimson_Nebula.webp"),
+    BuiltInWallpaper("golden_valley", R.string.wallpaper_golden_valley, "Golden_Valley.webp"),
+    BuiltInWallpaper("misty_waterfall", R.string.wallpaper_misty_waterfall, "Misty_Waterfall.webp"),
+    BuiltInWallpaper("vertical_metropolis", R.string.wallpaper_vertical_metropolis, "Vertical_Metropolis.webp"),
+    BuiltInWallpaper("concrete_geometry", R.string.wallpaper_concrete_geometry, "Concrete_Geometry.webp"),
+    BuiltInWallpaper("liquid_chrome", R.string.wallpaper_liquid_chrome, "Liquid_Chrome.webp"),
+    BuiltInWallpaper("bioluminescence", R.string.wallpaper_bioluminescence, "Bioluminescence.webp"),
+    BuiltInWallpaper("geometric_sculpture", R.string.wallpaper_geometric_sculpture, "Geometric_Sculpture.webp"),
+    BuiltInWallpaper("clockwork_citadel", R.string.wallpaper_clockwork_citadel, "Clockwork_Citadel.webp"),
+    BuiltInWallpaper("floating_isles", R.string.wallpaper_floating_isles, "Floating_Isles.webp"),
+    BuiltInWallpaper("sandstone_ruins", R.string.wallpaper_sandstone_ruins, "Sandstone_Ruins.webp"),
+    BuiltInWallpaper("glacial_aurora", R.string.wallpaper_glacial_aurora, "Glacial_Aurora.webp"),
+    BuiltInWallpaper("enchanted_falls", R.string.wallpaper_enchanted_falls, "Enchanted_Falls.webp"),
+    BuiltInWallpaper("astral_peaks", R.string.wallpaper_astral_peaks, "Astral_Peaks.webp"),
+    BuiltInWallpaper("amber_horizon", R.string.wallpaper_amber_horizon, "Amber_Horizon.webp")
 )
 
 internal fun readMode(prefs: SharedPreferences): UiMode {
@@ -387,8 +404,8 @@ internal fun Modifier.launcherBackdrop(
     return clipToBounds().drawBehind {
         if (photo != null && drawPhoto) {
             if (panoramic) {
-                // One shared panorama spans both launcher pages. At progress 0 the
-                // home page shows the left half; at progress 1 the drawer shows right.
+                // Optional two-page panorama mode. Fixed-wallpaper launcher screens
+                // use panoramic = false so the same crop stays centered while swiping.
                 val progress = parallax().coerceIn(0f, 1f)
                 val targetWidth = size.width * 2f
                 val targetHeight = size.height

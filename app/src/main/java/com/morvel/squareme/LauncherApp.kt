@@ -135,7 +135,7 @@ fun LauncherApp(repository: AppRepository) {
 
         while (true) {
             val result = withContext(Dispatchers.IO) {
-                runCatching { WeatherRepository.fetch(weatherLatitude!!, weatherLongitude!!) }.getOrNull()
+                runCatching { WeatherRepository.fetch(context, weatherLatitude!!, weatherLongitude!!) }.getOrNull()
             }
             if (result != null) {
                 weatherInfo = result
@@ -160,6 +160,10 @@ fun LauncherApp(repository: AppRepository) {
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
     var drawer by remember { mutableStateOf(false) }
     var metroSettings by remember { mutableStateOf(false) }
+    var homeQuickMenuVisible by remember { mutableStateOf(false) }
+    var homeWallpaperPickerVisible by remember { mutableStateOf(false) }
+    var homeLayoutLocked by remember { mutableStateOf(launcherPrefs.getBoolean("home_layout_locked", true)) }
+    var openWallpaperPickerRequest by remember { mutableIntStateOf(0) }
     var toolsRailOpen by remember { mutableStateOf(false) }
     var toolsRailProgress by remember { mutableFloatStateOf(0f) }
     var toolsRailSettleToken by remember { mutableIntStateOf(0) }
@@ -221,11 +225,11 @@ fun LauncherApp(repository: AppRepository) {
         LocalAppearance provides appearance,
         LocalTileCornerShape provides TileCornerStyleStore.selected.shape()
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().launcherBackdrop(if (appearance.isLiquidGlass) 0f else 0.30f, parallax = { drawerProgress }, panoramic = !appearance.isLiquidGlass).pointerInput(
-        drawer, metroSettings, tileDragging, rootWidthPx, rootHeightPx, toolsRailOpen, showSearchOverlay, notificationSwipeThreshold
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().launcherBackdrop(if (appearance.isLiquidGlass) 0f else 0.30f, panoramic = false).pointerInput(
+        drawer, metroSettings, tileDragging, rootWidthPx, rootHeightPx, toolsRailOpen, showSearchOverlay, homeQuickMenuVisible, notificationSwipeThreshold
     ) {
         // Disable horizontal launcher gestures while Settings is open so its content can use horizontal controls.
-        if (metroSettings || tileDragging || showSearchOverlay) return@pointerInput
+        if (metroSettings || tileDragging || showSearchOverlay || homeQuickMenuVisible) return@pointerInput
 
         // Resolve all four swipe directions from one pointer stream. The direction is chosen once
         // after touch slop, so a small reverse movement never changes the selected action.
@@ -376,9 +380,15 @@ fun LauncherApp(repository: AppRepository) {
                 onMusicWidgetChanged = { musicWidgetEnabled = it },
                 onTileDrag = { tileDragging = it },
                 onGridRowsChanged = { homeMaxRows = it },
+                layoutLocked = homeLayoutLocked,
                 onDoubleTapEmptySpace = {
                     if (launcherPrefs.getBoolean("double_tap_lock_enabled", true)) {
                         ScreenLockController.lockOrRequestAdmin(context)
+                    }
+                },
+                onEmptySpaceLongPress = {
+                    if (!drawer && !metroSettings && !toolsRailOpen && !showSearchOverlay) {
+                        homeQuickMenuVisible = true
                     }
                 }
             )
@@ -410,40 +420,52 @@ fun LauncherApp(repository: AppRepository) {
                 },
                 onClockWidgetChanged = { clockWidgetEnabled = it },
                 onMusicWidgetChanged = { musicWidgetEnabled = it },
-                onOpenSettings = { metroSettings = true }, onBackFromSettings = { metroSettings = false }, onTileBackgroundChanged = { tileBackground = it }, onLaunch = { app ->
+                onOpenSettings = { metroSettings = true },
+                onBackFromSettings = { metroSettings = false },
+                openWallpaperPickerRequest = openWallpaperPickerRequest,
+                onWallpaperPickerRequestConsumed = { openWallpaperPickerRequest = 0 },
+                onTileBackgroundChanged = { tileBackground = it }, onLaunch = { app ->
             context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { intent -> context.launchSafely(intent) }
         }, onAdd = { app ->
-            val prefs = context.getSharedPreferences("launcher", 0)
-            val pins = prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank).toMutableSet()
-            val allStored = storedPackages(prefs)
-            if (app.packageName in pins) {
-                Toast.makeText(context, context.getString(R.string.folder_home_add_duplicate), Toast.LENGTH_SHORT).show()
-            } else if (app.packageName in allStored) {
-                Toast.makeText(context, context.getString(R.string.folder_duplicate), Toast.LENGTH_SHORT).show()
+            if (homeLayoutLocked) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.home_layout_locked_notice),
+                    Toast.LENGTH_SHORT
+                ).show()
             } else {
-                val appId = "app:${app.packageName}"
-                val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank).map { "folder:$it" }
-                val fixedIds = listOfNotNull("weather".takeIf { clockWidgetEnabled }, "music".takeIf { musicWidgetEnabled })
-                val homeIds = fixedIds + pins.map { "app:$it" } + folders
-                val sizes = readHomeTileSizes(prefs, layoutOrientation, homeIds) + (appId to "1x1")
-                val positions = placeTilePositionsWithinRows(
-                    homeIds, sizes, initialTilePositions(homeIds, sizes, prefs, layoutOrientation, gridColumns), homeMaxRows, columns = gridColumns
-                )
-                val firstFree = findFirstFreePositionWithinRows(appId, sizes, positions, homeMaxRows, gridColumns)
-                if (firstFree == null) {
-                    Toast.makeText(context, context.getString(R.string.home_full_remove_first), Toast.LENGTH_SHORT).show()
+                val prefs = context.getSharedPreferences("launcher", 0)
+                val pins = prefs.getString("pinned_apps", "").orEmpty().split(",").filter(String::isNotBlank).toMutableSet()
+                val allStored = storedPackages(prefs)
+                if (app.packageName in pins) {
+                    Toast.makeText(context, context.getString(R.string.folder_home_add_duplicate), Toast.LENGTH_SHORT).show()
+                } else if (app.packageName in allStored) {
+                    Toast.makeText(context, context.getString(R.string.folder_duplicate), Toast.LENGTH_SHORT).show()
                 } else {
-                    pins.add(app.packageName)
-                    val order = readHomeTileOrder(prefs, layoutOrientation, homeIds) + appId
-                    val updatedPositions = positions + (appId to firstFree)
-                    prefs.edit().putString("pinned_apps", pins.joinToString(",")).apply()
-                    saveHomeTileLayout(prefs, layoutOrientation, order, sizes, updatedPositions)
-                    // Refresh the home tiles without closing the app drawer.
-                    HomeTileRefreshSignal.requestRefresh()
-                    Toast.makeText(context, context.getString(R.string.app_added_home), Toast.LENGTH_SHORT).show()
+                    val appId = "app:${app.packageName}"
+                    val folders = prefs.getString("folders", "").orEmpty().split(",").filter(String::isNotBlank).map { "folder:$it" }
+                    val fixedIds = listOfNotNull("weather".takeIf { clockWidgetEnabled }, "music".takeIf { musicWidgetEnabled })
+                    val homeIds = fixedIds + pins.map { "app:$it" } + folders
+                    val sizes = readHomeTileSizes(prefs, layoutOrientation, homeIds) + (appId to "1x1")
+                    val positions = placeTilePositionsWithinRows(
+                        homeIds, sizes, initialTilePositions(homeIds, sizes, prefs, layoutOrientation, gridColumns), homeMaxRows, columns = gridColumns
+                    )
+                    val firstFree = findFirstFreePositionWithinRows(appId, sizes, positions, homeMaxRows, gridColumns)
+                    if (firstFree == null) {
+                        Toast.makeText(context, context.getString(R.string.home_full_remove_first), Toast.LENGTH_SHORT).show()
+                    } else {
+                        pins.add(app.packageName)
+                        val order = readHomeTileOrder(prefs, layoutOrientation, homeIds) + appId
+                        val updatedPositions = positions + (appId to firstFree)
+                        prefs.edit().putString("pinned_apps", pins.joinToString(",")).apply()
+                        saveHomeTileLayout(prefs, layoutOrientation, order, sizes, updatedPositions)
+                        // Refresh the home tiles without closing the app drawer.
+                        HomeTileRefreshSignal.requestRefresh()
+                        Toast.makeText(context, context.getString(R.string.app_added_home), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
-            })
+        })
         }
         if (toolsRailVisible || toolsRailOpen) {
             SystemToolsRail(
@@ -466,6 +488,33 @@ fun LauncherApp(repository: AppRepository) {
             )
         }
         if (showSearchOverlay) WebSearchOverlay(apps = apps, tileBackground = tileLook, onDismiss = { showSearchOverlay = false })
+
+        HomeQuickActionMenu(
+            visible = homeQuickMenuVisible,
+            layoutLocked = homeLayoutLocked,
+            accent = tileLook.brush,
+            onDismiss = { homeQuickMenuVisible = false },
+            onToggleLock = {
+                homeLayoutLocked = !homeLayoutLocked
+                launcherPrefs.edit().putBoolean("home_layout_locked", homeLayoutLocked).apply()
+            },
+            onWallpaper = {
+                homeQuickMenuVisible = false
+                homeWallpaperPickerVisible = true
+            },
+            onSettings = {
+                homeQuickMenuVisible = false
+                drawer = true
+                metroSettings = true
+                openWallpaperPickerRequest = 0
+                settleToken += 1
+            }
+        )
+        HomeWallpaperPicker(
+            visible = homeWallpaperPickerVisible,
+            appearance = appearance,
+            onDismiss = { homeWallpaperPickerVisible = false }
+        )
     }
     }
 }
