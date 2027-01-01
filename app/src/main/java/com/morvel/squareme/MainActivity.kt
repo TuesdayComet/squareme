@@ -50,6 +50,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         MediaPlaybackStore.refreshAccess(this)
+
+        val prefs = getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("live_notification_permission_pending", false)) {
+            val granted = MediaPlaybackStore.accessEnabled.value
+            prefs.edit()
+                .putBoolean("live_notification_tiles_enabled", granted)
+                .remove("live_notification_permission_pending")
+                .apply()
+            if (granted) NotificationTileStore.refreshNow() else NotificationTileStore.clear()
+        } else if (prefs.getBoolean("live_notification_tiles_enabled", false) && MediaPlaybackStore.accessEnabled.value) {
+            NotificationTileStore.refreshNow()
+        } else if (!prefs.getBoolean("live_notification_tiles_enabled", false)) {
+            NotificationTileStore.clear()
+        }
+
         Turnstile.onResume()
     }
 

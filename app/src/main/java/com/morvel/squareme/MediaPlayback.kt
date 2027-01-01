@@ -25,10 +25,46 @@ data class MusicSnapshot(
     val playing: Boolean = false
 )
 
+data class TileNotification(
+    val key: String,
+    val appName: String,
+    val message: String,
+    val postTime: Long
+)
+
+data class AppNotificationFeed(
+    val items: List<TileNotification>,
+    val latestPostedKey: String?,
+    val latestPostedVersion: Long,
+    val latestPostedAt: Long = 0L
+)
+
 object NotificationBadgeStore {
     private val mutableCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
     val counts: StateFlow<Map<String, Int>> = mutableCounts
     internal fun update(value: Map<String, Int>) { mutableCounts.value = value }
+}
+
+/** Notification text is held in memory only while the user-enabled live-tile option is active. */
+object NotificationTileStore {
+    private val mutableFeeds = MutableStateFlow<Map<String, AppNotificationFeed>>(emptyMap())
+    val feeds: StateFlow<Map<String, AppNotificationFeed>> = mutableFeeds
+
+    @Volatile private var listener: PlaybackNotificationListener? = null
+
+    internal fun attach(value: PlaybackNotificationListener) { listener = value }
+
+    internal fun detach(value: PlaybackNotificationListener) {
+        if (listener === value) listener = null
+    }
+
+    internal fun publish(value: Map<String, AppNotificationFeed>) {
+        mutableFeeds.value = value
+    }
+
+    fun clear() { mutableFeeds.value = emptyMap() }
+
+    fun refreshNow() { listener?.refreshNotificationSnapshot() }
 }
 
 object MediaPlaybackStore {
@@ -46,6 +82,7 @@ object MediaPlaybackStore {
         if (!enabled) {
             mutableSnapshot.value = MusicSnapshot()
             NotificationBadgeStore.update(emptyMap())
+            NotificationTileStore.clear()
         }
     }
 
@@ -90,6 +127,10 @@ class PlaybackNotificationListener : NotificationListenerService() {
     private var manager: MediaSessionManager? = null
     private var activeController: MediaController? = null
     private val notificationHandler = Handler(Looper.getMainLooper())
+    private val latestPostedKeys = mutableMapOf<String, String>()
+    private val latestPostVersions = mutableMapOf<String, Long>()
+    private val latestPostTimes = mutableMapOf<String, Long>()
+    private val appLabelCache = mutableMapOf<String, String>()
     private val refreshNotificationCounts = Runnable { updateNotificationCounts() }
 
     private val callback = object : MediaController.Callback() {
@@ -107,6 +148,7 @@ class PlaybackNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        NotificationTileStore.attach(this)
         MediaPlaybackStore.refreshAccess(this)
         updateNotificationCounts()
         val sessionManager = getSystemService(MediaSessionManager::class.java) ?: return
@@ -128,10 +170,17 @@ class PlaybackNotificationListener : NotificationListenerService() {
         MediaPlaybackStore.setController(null)
         MediaPlaybackStore.refreshAccess(this)
         NotificationBadgeStore.update(emptyMap())
+        NotificationTileStore.detach(this)
+        NotificationTileStore.clear()
         super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (isDisplayableNotification(sbn)) {
+            latestPostedKeys[sbn.packageName] = sbn.key
+            latestPostVersions[sbn.packageName] = (latestPostVersions[sbn.packageName] ?: 0L) + 1L
+            latestPostTimes[sbn.packageName] = System.currentTimeMillis()
+        }
         scheduleNotificationCountRefresh()
     }
 
@@ -146,7 +195,13 @@ class PlaybackNotificationListener : NotificationListenerService() {
         activeController = null
         MediaPlaybackStore.setController(null)
         NotificationBadgeStore.update(emptyMap())
+        NotificationTileStore.detach(this)
+        NotificationTileStore.clear()
         super.onDestroy()
+    }
+
+    internal fun refreshNotificationSnapshot() {
+        scheduleNotificationCountRefresh()
     }
 
     private fun bindActiveSession(controllers: List<MediaController>) {
@@ -162,16 +217,66 @@ class PlaybackNotificationListener : NotificationListenerService() {
         MediaPlaybackStore.setController(match)
     }
 
+    private fun isDisplayableNotification(sbn: StatusBarNotification): Boolean =
+        sbn.packageName != packageName &&
+            (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 &&
+            (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) == 0
+
+    private fun appLabel(packageName: String): String =
+        appLabelCache.getOrPut(packageName) {
+            runCatching {
+                val info = packageManager.getApplicationInfo(packageName, 0)
+                packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(packageName.substringAfterLast('.'))
+        }
+
+    private fun notificationMessage(sbn: StatusBarNotification): String {
+        val extras = sbn.notification.extras
+        val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT)
+            ?: sbn.notification.tickerText
+            ?: extras.getCharSequence(Notification.EXTRA_TITLE)
+        return text?.toString()?.replace(Regex("\\s+"), " ")?.trim()?.take(180)
+            .orEmpty()
+    }
+
     private fun updateNotificationCounts() {
-        val counts = runCatching { activeNotifications.orEmpty().toList() }.getOrDefault(emptyList())
-            .filter {
-                it.packageName != packageName &&
-                    (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 &&
-                    (it.notification.flags and Notification.FLAG_ONGOING_EVENT) == 0
-            }
-            .groupingBy { it.packageName }
-            .eachCount()
+        val visibleNotifications = runCatching { activeNotifications.orEmpty().toList() }
+            .getOrDefault(emptyList())
+            .filter(::isDisplayableNotification)
+
+        val counts = visibleNotifications.groupingBy { it.packageName }.eachCount()
         NotificationBadgeStore.update(counts)
+
+        val enabled = getSharedPreferences("launcher", Context.MODE_PRIVATE)
+            .getBoolean("live_notification_tiles_enabled", false)
+        if (!enabled) {
+            NotificationTileStore.clear()
+            return
+        }
+
+        val feeds = visibleNotifications
+            .groupBy { it.packageName }
+            .mapValues { (packageName, notifications) ->
+                val items = notifications
+                    .sortedBy { it.postTime }
+                    .map { sbn ->
+                        TileNotification(
+                            key = sbn.key,
+                            appName = appLabel(packageName),
+                            message = notificationMessage(sbn).ifBlank { getString(R.string.live_notification_text_fallback) },
+                            postTime = sbn.postTime
+                        )
+                    }
+                AppNotificationFeed(
+                    items = items,
+                    latestPostedKey = latestPostedKeys[packageName],
+                    latestPostedVersion = latestPostVersions[packageName] ?: 0L,
+                    latestPostedAt = latestPostTimes[packageName] ?: 0L
+                )
+            }
+        NotificationTileStore.publish(feeds)
     }
 
     /** Combines notification arrays into one count to avoid unnecessary launcher recompositions. */

@@ -52,11 +52,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Canvas
@@ -77,12 +79,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import java.text.SimpleDateFormat
@@ -741,6 +746,156 @@ internal fun NotificationBadge(count: Int, modifier: Modifier = Modifier) {
     if (count > 0) {
         Box(modifier.size(21.dp).clip(CircleShape).background(Color(0xFFE52235)), contentAlignment = Alignment.Center) {
             Text(if (count > 99) "99+" else count.toString(), color = launcherForegroundColor(), fontSize = if (count > 99) 8.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+
+/**
+ * Metro live-notification tile. The original app tile remains the front face;
+ * the back face shows the app name and the currently selected notification.
+ */
+@Composable
+internal fun NotificationFlipTile(
+    packageName: String,
+    appName: String,
+    feed: AppNotificationFeed,
+    tileBackground: TileBackgroundOption,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    isWide: Boolean,
+    frontContent: @Composable () -> Unit
+) {
+    if (feed.items.isEmpty()) {
+        Box(modifier.fillMaxSize(), content = { frontContent() })
+        return
+    }
+
+    var showingNotification by remember(packageName) { mutableStateOf(false) }
+    var selectedNotificationKey by remember(packageName) { mutableStateOf<String?>(null) }
+    val currentItems = rememberUpdatedState(feed.items)
+    val currentLatestKey = rememberUpdatedState(feed.latestPostedKey)
+    val currentLatestVersion = rememberUpdatedState(feed.latestPostedVersion)
+    val currentLatestPostedAt = rememberUpdatedState(feed.latestPostedAt)
+
+    LaunchedEffect(packageName) {
+        var lastSeenVersion = currentLatestVersion.value
+        var firstFreshBatch = currentLatestVersion.value > 0L &&
+            currentLatestPostedAt.value > 0L &&
+            System.currentTimeMillis() - currentLatestPostedAt.value <= 2_000L
+        if (firstFreshBatch) {
+            lastSeenVersion = (currentLatestVersion.value - 1L).coerceAtLeast(0L)
+        }
+        var cycleIndex = 0
+        var isShowing = false
+
+        while (isActive) {
+            val newVersion = withTimeoutOrNull(4_000L) {
+                snapshotFlow { currentLatestVersion.value }.first { it > lastSeenVersion }
+            }
+
+            if (newVersion != null) {
+                lastSeenVersion = newVersion
+                val activeItems = currentItems.value
+                val postedIndex = if (firstFreshBatch && activeItems.isNotEmpty()) {
+                    0
+                } else {
+                    activeItems.indexOfFirst { it.key == currentLatestKey.value }
+                }
+                firstFreshBatch = false
+                if (postedIndex >= 0) {
+                    cycleIndex = postedIndex
+                } else if (activeItems.isNotEmpty()) {
+                    cycleIndex = (cycleIndex % activeItems.size)
+                }
+                selectedNotificationKey = activeItems.getOrNull(cycleIndex)?.key
+                isShowing = selectedNotificationKey != null
+            } else if (isShowing) {
+                // A notification face has been visible for four seconds. Return
+                // to the original app tile before showing the next item.
+                isShowing = false
+                val activeItems = currentItems.value
+                if (activeItems.isEmpty()) {
+                    selectedNotificationKey = null
+                    cycleIndex = 0
+                } else {
+                    val currentIndex = activeItems.indexOfFirst { it.key == selectedNotificationKey }
+                    cycleIndex = if (currentIndex >= 0) (currentIndex + 1) % activeItems.size else 0
+                    selectedNotificationKey = activeItems[cycleIndex].key
+                }
+            } else {
+                // The normal app face stays visible for four seconds.
+                val activeItems = currentItems.value
+                if (activeItems.isNotEmpty()) {
+                    val currentIndex = activeItems.indexOfFirst { it.key == selectedNotificationKey }
+                    if (currentIndex >= 0) cycleIndex = currentIndex
+                    cycleIndex %= activeItems.size
+                    selectedNotificationKey = activeItems[cycleIndex].key
+                    isShowing = true
+                }
+            }
+
+            showingNotification = isShowing
+        }
+    }
+
+    val displayedNotification = feed.items.firstOrNull { it.key == selectedNotificationKey }
+        ?: feed.items.getOrNull(0)
+    val (backFaceTintPosition, backFaceTextColor) = glassIconTint(tileBackground)
+    val rotation by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (showingNotification) 180f else 0f,
+        animationSpec = tween(durationMillis = 620),
+        label = "notification-tile-flip"
+    )
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
+    Box(
+        modifier.fillMaxSize().clip(shape).graphicsLayer {
+            rotationY = rotation
+            cameraDistance = 16f * density.density
+        }
+    ) {
+        if (rotation <= 90f) {
+            frontContent()
+        } else {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    rotationY = 180f
+                    cameraDistance = 16f * density.density
+                }
+            ) {
+                Column(
+                    Modifier.fillMaxSize().then(backFaceTintPosition).liquidGlassSurface(
+                        shape = shape,
+                        normalBrush = tileBackground.brush,
+                        tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+                    ).clip(shape).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        displayedNotification?.appName ?: appName,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = backFaceTextColor,
+                        fontSize = if (isWide) 17.sp else 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        displayedNotification?.message.orEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        color = backFaceTextColor,
+                        fontSize = if (isWide) 14.sp else 12.sp,
+                        lineHeight = if (isWide) 18.sp else 15.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = if (isWide) 3 else 4,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

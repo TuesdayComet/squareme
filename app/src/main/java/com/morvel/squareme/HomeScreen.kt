@@ -561,6 +561,7 @@ internal fun HomeScreen(
     val musicSnapshot by MediaPlaybackStore.snapshot.collectAsState()
     val hasMediaAccess by MediaPlaybackStore.accessEnabled.collectAsState()
     val notificationCounts by NotificationBadgeStore.counts.collectAsState()
+    val notificationTileFeeds by NotificationTileStore.feeds.collectAsState()
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) { while (true) { now = Date(); delay(30_000) } }
     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
@@ -799,22 +800,39 @@ internal fun HomeScreen(
                                     } else if (pinned != null) {
                                         val bitmap = remember(pinned.packageName, pinned.icon) { pinned.icon.toBitmap(96, 96).asImageBitmap() }
                                         val (tintPosition, iconTint) = glassIconTint(tileBackground)
-                                        Box(
-                                            Modifier.fillMaxSize().then(tintPosition).liquidGlassSurface(
+                                        val frontContent: @Composable () -> Unit = {
+                                            Box(
+                                                Modifier.fillMaxSize().then(tintPosition).liquidGlassSurface(
+                                                    shape = tileCornerShape,
+                                                    normalBrush = tileBackground.brush,
+                                                    tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
+                                                ).clip(tileCornerShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                androidx.compose.foundation.Image(
+                                                    bitmap,
+                                                    pinned.label,
+                                                    Modifier.size(appIconSize),
+                                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                                    colorFilter = if (pinned.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
+                                                )
+                                                NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                                            }
+                                        }
+                                        val liveFeed = notificationTileFeeds[pinned.packageName]
+                                        if ((dims == "2x2" || dims == "4x2") && liveFeed != null && liveFeed.items.isNotEmpty()) {
+                                            NotificationFlipTile(
+                                                packageName = pinned.packageName,
+                                                appName = pinned.label,
+                                                feed = liveFeed,
+                                                tileBackground = tileBackground,
                                                 shape = tileCornerShape,
-                                                normalBrush = tileBackground.brush,
-                                                tint = tileBackground.colors.firstOrNull() ?: Color.Transparent
-                                            ).clip(tileCornerShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            androidx.compose.foundation.Image(
-                                                bitmap,
-                                                pinned.label,
-                                                Modifier.size(appIconSize),
-                                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                                colorFilter = if (pinned.isLawnicon) androidx.compose.ui.graphics.ColorFilter.tint(iconTint) else null
+                                                modifier = Modifier.fillMaxSize(),
+                                                isWide = dims == "4x2",
+                                                frontContent = frontContent
                                             )
-                                            NotificationBadge(notificationCounts[pinned.packageName] ?: 0, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                                        } else {
+                                            frontContent()
                                         }
                                     } else Box(Modifier.fillMaxSize().clip(tileCornerShape).background(Color(0xFF111111)))
                                 }

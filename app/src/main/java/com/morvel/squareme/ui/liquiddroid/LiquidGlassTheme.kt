@@ -108,7 +108,9 @@ private fun boxBlur(src: IntArray, dst: IntArray, w: Int, h: Int, horizontal: Bo
 @Composable
 internal fun LiquidGlassScreen(drawWallpaper: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val appearance = LocalAppearance.current
-    if (!appearance.isLiquidGlass) {
+    // Modern also publishes the same wallpaper sampler so tile icons can adapt
+    // to the actual wallpaper + translucent tile surface, just like Liquid Glass.
+    if (!appearance.isLiquidGlass && !appearance.isModern) {
         Box(Modifier.fillMaxSize(), content = content)
         return
     }
@@ -119,12 +121,14 @@ internal fun LiquidGlassScreen(drawWallpaper: Boolean = true, content: @Composab
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         backdrop.size = it.size
     }) {
-        // Ana ekranda duvar kağıdını alttaki sabit katman çizer; burada tekrar çizilirse sayfayla birlikte kayar.
-        if (!drawWallpaper) {
-        } else if (wallpaper != null) {
-            Image(wallpaper, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(palette)))
+        // The Modern wallpaper is drawn by the launcher backdrop. Liquid Glass
+        // draws its wallpaper here only when requested.
+        if (appearance.isLiquidGlass && drawWallpaper) {
+            if (wallpaper != null) {
+                Image(wallpaper, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(palette)))
+            }
         }
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdrop) {
             content()

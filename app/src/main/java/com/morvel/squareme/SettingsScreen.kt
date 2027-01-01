@@ -132,10 +132,16 @@ internal fun MetroSettingsScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var selectedAppLanguage by remember { mutableStateOf(prefs.getString("app_language", "system") ?: "system") }
     var doubleTapLockEnabled by remember { mutableStateOf(prefs.getBoolean("double_tap_lock_enabled", true)) }
+    var liveNotificationTilesEnabled by remember { mutableStateOf(prefs.getBoolean("live_notification_tiles_enabled", false)) }
     var locationDraft by remember(weatherLocation) { mutableStateOf(weatherLocation) }
     var locationResults by remember { mutableStateOf(emptyList<WeatherPlace>()) }
     var locationSearchLoading by remember { mutableStateOf(false) }
     var locationMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mediaAccess) {
+        liveNotificationTilesEnabled = prefs.getBoolean("live_notification_tiles_enabled", false)
+        if (liveNotificationTilesEnabled && mediaAccess) NotificationTileStore.refreshNow()
+    }
 
     LaunchedEffect(locationDraft) {
         if (locationDraft.trim().length < 2 || locationDraft.trim() == weatherLocation) {
@@ -770,6 +776,40 @@ internal fun MetroSettingsScreen(
                             badgeColor = if (mediaAccess) Color(0xFF7BD88F) else Color(0xFFE0A050)
                         ) {
                             context.launchSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), R.string.notification_settings_open_failed)
+                        }
+                        SettingsToggle(
+                            title = androidx.compose.ui.res.stringResource(R.string.live_notification_tiles_title),
+                            summary = if (mediaAccess) {
+                                androidx.compose.ui.res.stringResource(R.string.live_notification_tiles_summary)
+                            } else {
+                                androidx.compose.ui.res.stringResource(R.string.live_notification_access_required)
+                            },
+                            checked = liveNotificationTilesEnabled,
+                            accent = selected.brush
+                        ) { enabled ->
+                            if (!enabled) {
+                                liveNotificationTilesEnabled = false
+                                prefs.edit()
+                                    .putBoolean("live_notification_tiles_enabled", false)
+                                    .remove("live_notification_permission_pending")
+                                    .apply()
+                                NotificationTileStore.clear()
+                            } else if (mediaAccess) {
+                                liveNotificationTilesEnabled = true
+                                prefs.edit()
+                                    .putBoolean("live_notification_tiles_enabled", true)
+                                    .remove("live_notification_permission_pending")
+                                    .apply()
+                                NotificationTileStore.refreshNow()
+                            } else {
+                                // Do not enable the feature until the user grants Android's
+                                // existing notification-listener access in system settings.
+                                prefs.edit().putBoolean("live_notification_permission_pending", true).apply()
+                                context.launchSafely(
+                                    Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                                    R.string.notification_settings_open_failed
+                                )
+                            }
                         }
                         SettingsOption(androidx.compose.ui.res.stringResource(R.string.default_home_app), androidx.compose.ui.res.stringResource(R.string.open_android_home_settings), "⌂", accent = selected.brush) {
                             context.launchSafely(Intent(android.provider.Settings.ACTION_HOME_SETTINGS), R.string.home_settings_open_failed)
