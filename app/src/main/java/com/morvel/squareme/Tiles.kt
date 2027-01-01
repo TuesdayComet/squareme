@@ -625,32 +625,41 @@ internal fun MusicTile(
                 }
             }
 
-            val controlBackground = Color.Black.copy(alpha = 0.40f)
-            Row(
-                Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(controlBackground)
-                        .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.previous() },
-                    contentAlignment = Alignment.Center
+            // Size the overlay from the actual tile width. Fixed 38/50dp controls
+            // overflow on narrow phone grids even though they fit on tablets.
+            BoxWithConstraints(Modifier.align(Alignment.Center).fillMaxWidth()) {
+                val sideButtonSize = (maxWidth * 0.24f).coerceIn(24.dp, 34.dp)
+                val centerButtonSize = (maxWidth * 0.30f).coerceIn(30.dp, 40.dp)
+                val sideIconSize = (sideButtonSize.value * 0.43f).sp
+                val centerIconSize = (centerButtonSize.value * 0.46f).sp
+                val controlBackground = Color.Black.copy(alpha = 0.42f)
+
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("|◀", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(
-                    Modifier.size(50.dp).clip(CircleShape).background(controlBackground)
-                        .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.togglePlayback() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (snapshot.playing) "Ⅱ" else "▶", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                }
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(controlBackground)
-                        .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.next() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("▶|", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        Modifier.size(sideButtonSize).clip(CircleShape).background(controlBackground)
+                            .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.previous() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("|◀", color = Color.White, fontSize = sideIconSize, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box(
+                        Modifier.size(centerButtonSize).clip(CircleShape).background(controlBackground)
+                            .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.togglePlayback() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (snapshot.playing) "Ⅱ" else "▶", color = Color.White, fontSize = centerIconSize, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        Modifier.size(sideButtonSize).clip(CircleShape).background(controlBackground)
+                            .clickable { if (!hasAccess) onEnableAccess() else MediaPlaybackStore.next() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("▶|", color = Color.White, fontSize = sideIconSize, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
