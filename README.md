@@ -67,7 +67,7 @@ The screenshots below show Squareme's home screen and customization experience.
 
 ## Installation
 
-If an installable build is available, download the APK from the [GitHub Releases](https://github.com/TuesdayComet/squareme/releases) page.
+Download the APK from the [GitHub Releases](https://github.com/TuesdayComet/squareme/releases) page.
 
 Squareme requires **Android 10 (API 29) or newer**. Availability of individual features may depend on the Android version and device.
 
@@ -90,25 +90,12 @@ Only install APKs that you trust and that come from a source you can verify.
 
    ```bash
    git clone https://github.com/TuesdayComet/squareme.git
-   cd squareme
    ```
 
 2. Open the project in Android Studio.
 3. Allow Gradle to sync and download the required dependencies.
 4. Select a device or emulator running Android 10 (API 29) or newer.
 5. Build and run the app from Android Studio.
-
-You can also build a debug APK from the project root using the Gradle wrapper:
-
-```bash
-./gradlew assembleDebug
-```
-
-If the wrapper script does not have execute permission, run:
-
-```bash
-bash gradlew assembleDebug
-```
 
 If you encounter a build issue, open an [Issue](https://github.com/TuesdayComet/squareme/issues) and include the relevant error message, Android Studio version, and JDK version. Do not include private keys, passwords, signing credentials, or personal machine configuration files.
 
